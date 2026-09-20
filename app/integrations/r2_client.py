@@ -25,6 +25,15 @@ def _s3_error_code(exc: BaseException) -> str:
     return str(error.get("Code") or "")
 
 
+def _is_incomplete_body(exc: BaseException) -> bool:
+    if _s3_error_code(exc).lower() == "incompletebody":
+        return True
+    text = str(exc).lower()
+    return "incompletebody" in text or (
+        "content-length" in text and "did not provide" in text
+    )
+
+
 def _is_access_denied(exc: BaseException) -> bool:
     code = _s3_error_code(exc).lower()
     if code in {"accessdenied", "unauthorizedaccess", "accessdeniedexception"}:
@@ -104,15 +113,34 @@ class R2Client:
         }
         if content_type:
             kwargs["ExtraArgs"] = {"ContentType": content_type}
-        async with self._client() as client:
-            await client.upload_file(**kwargs)
-            head = await client.head_object(
-                Bucket=settings.r2_bucket.strip(),
-                Key=key,
-            )
-        etag = (head.get("ETag") or "").strip('"') or None
-        logger.info("已上传到 R2 key=%s size=%s etag=%s", key, local_path.stat().st_size, etag)
-        return etag
+        last_error: BaseException | None = None
+        for attempt in (1, 2):
+            try:
+                async with self._client() as client:
+                    await client.upload_file(**kwargs)
+                    head = await client.head_object(
+                        Bucket=settings.r2_bucket.strip(),
+                        Key=key,
+                    )
+                etag = (head.get("ETag") or "").strip('"') or None
+                logger.info(
+                    "已上传到 R2 key=%s size=%s etag=%s",
+                    key,
+                    local_path.stat().st_size,
+                    etag,
+                )
+                return etag
+            except R2ClientError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — botocore ClientError 等一并收住
+                last_error = exc
+                if attempt == 1 and _is_incomplete_body(exc):
+                    logger.warning(
+                        "R2 上传字节对不上，原样重试一次 key=%s: %s", key, exc
+                    )
+                    continue
+                raise R2ClientError(f"上传 R2 失败 key={key}: {exc}") from exc
+        raise R2ClientError(f"上传 R2 失败 key={key}: {last_error}") from last_error
 
     async def upload_bytes(
         self,

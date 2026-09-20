@@ -127,6 +127,14 @@ def test_text_import_lands_as_a_readable_completed_meeting(
     assert record.transcript_source == SOURCE_IMPORT
     assert record.title == "会议纪要"
 
+    peeked = asyncio.run(
+        svc.peek_completed(result.minute_token, owner_user_id=OWNER)
+    )
+    assert peeked is not None
+    assert peeked.minute_token == result.minute_token
+    assert peeked.record_id == result.record_id
+    assert asyncio.run(svc.peek_completed("impmissing", owner_user_id=OWNER)) is None
+
 
 @pytest.mark.usefixtures("_memory_db")
 def test_media_import_records_probe_results(

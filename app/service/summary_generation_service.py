@@ -139,14 +139,20 @@ class SummaryGenerationService:
             )
 
         if self._pool.is_active(minute_token, owner_user_id=owner_user_id):
-            logger.info("纪要生成任务已在进行中，忽略重复提交 token=%s", minute_token)
+            logger.info("纪要生成任务已在进行中，等待同一轮结束 token=%s", minute_token)
             self._pool.sync_broker_status(
                 minute_token, owner_user_id=owner_user_id
             )
-            return SummaryResult(
-                minute_token=minute_token,
-                status=SummaryStatus.GENERATING.value,
-                mode=run_mode,
+            return await self._pool.submit(
+                minute_token,
+                lambda: self._generate_in_pool(
+                    minute_token,
+                    "",
+                    run_mode,
+                    owner_user_id=owner_user_id,
+                    pipeline_job_id=pipeline_job_id,
+                ),
+                owner_user_id=owner_user_id,
             )
 
         # FULL/WRITE 在无 force 且已有纪要时跳过；REDACT 允许在已有纪要上重跑脱敏
@@ -159,6 +165,11 @@ class SummaryGenerationService:
             if existing is not None:
                 logger.info("纪要已存在，跳过重复生成 token=%s mode=%s", minute_token, run_mode)
                 broker.complete(existing["content"], existing.get("meta") or {})
+                from app.service.metadata_db_service import set_summary_status
+
+                await set_summary_status(
+                    minute_token, "COMPLETED", owner_user_id=owner_user_id
+                )
                 return SummaryResult(
                     minute_token=minute_token,
                     status=SummaryStatus.COMPLETED.value,

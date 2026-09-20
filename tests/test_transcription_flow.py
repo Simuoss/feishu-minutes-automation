@@ -18,6 +18,8 @@ from app.integrations.asr.step_asr_client import (
     AsrResult,
     AsrUtterance,
 )
+from app.integrations.r2_client import R2ClientError
+from app.integrations.video.ffmpeg_client import FfmpegError
 from app.repository.uow import UnitOfWork
 from app.service import audio_source_service
 from app.service import speaker_naming_service
@@ -233,6 +235,8 @@ class FakeFfmpeg:
     async def extract_audio(
         self, media_path, dest, *, start_seconds=None, duration_seconds=None, **kwargs
     ):
+        # 让出事件循环，复现生产里等 ffmpeg 时别的协程会自增切片序号
+        await asyncio.sleep(0)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(b"fake-audio")
         if start_seconds is not None:
@@ -266,6 +270,7 @@ class FakeExtractor:
 
 class FakeR2:
     def __init__(self) -> None:
+        self.uploaded: list[str] = []
         self.deleted: list[str] = []
 
     def enabled(self) -> bool:
@@ -278,6 +283,7 @@ class FakeR2:
         return f"{owner_user_id}/{minute_token}/chunk_{index:03d}.mp3"
 
     async def upload_asr_audio(self, path, key, *, minute_token: str) -> str:
+        self.uploaded.append(key)
         return key
 
     async def presign_asr_audio_key(self, key: str) -> str:
@@ -404,9 +410,12 @@ def test_transcribe_merges_speakers_across_chunks(tmp_path: Path, rig: Rig):
     assert lines[1].split()[0] == lines[2].split()[0]
     assert lines[0].split()[0] != lines[1].split()[0]
 
-    # 分段音频用完即删，只留整段的那份供试听
+    # 分段音频用完即删，只留整段的那份供试听。并发抽段时每段必须有自己的
+    # R2 key，不能都写到最后一个序号上。
+    chunk_keys = [key for key in rig.r2.uploaded if "chunk_" in key]
     assert len(rig.r2.deleted) == 2
-    assert all("chunk_" in key for key in rig.r2.deleted)
+    assert len(set(chunk_keys)) == 2
+    assert set(chunk_keys) == set(rig.r2.deleted)
 
 
 @pytest.mark.usefixtures("_runtime_defaults")
@@ -599,6 +608,71 @@ def test_second_meeting_recognizes_named_speaker(tmp_path: Path, rig: Rig):
 
 
 @pytest.mark.usefixtures("_runtime_defaults", "_memory_db")
+def test_r2_upload_glitch_is_retried_instead_of_failing_whole_meeting(
+    tmp_path: Path, rig: Rig, monkeypatch: pytest.MonkeyPatch
+):
+    """切片上传偶发 IncompleteBody 不该把整场转写打死，先原样再来一次。"""
+    storage = _storage_with_media(tmp_path, TOKEN)
+    original = rig.r2.upload_asr_audio
+
+    async def fail_once(path, key, *, minute_token: str):
+        if "chunk_" in key and fail_once.left:
+            fail_once.left -= 1
+            raise R2ClientError(
+                "An error occurred (IncompleteBody) when calling the PutObject "
+                "operation: You did not provide the number of bytes specified "
+                "by the Content-Length HTTP header."
+            )
+        return await original(path, key, minute_token=minute_token)
+
+    fail_once.left = 1
+    monkeypatch.setattr(rig.r2, "upload_asr_audio", fail_once)
+
+    result = _run_transcribe(storage, TOKEN, FakeAsrClient(rig.cuts))
+
+    assert result.utterances == 4
+    assert result.skipped_seconds == 0
+
+
+@pytest.mark.usefixtures("_runtime_defaults", "_memory_db")
+def test_ffmpeg_slice_glitch_is_retried_instead_of_failing_whole_meeting(
+    tmp_path: Path, rig: Rig, monkeypatch: pytest.MonkeyPatch
+):
+    """切片抽音频抖一下不该整场死掉，和识别失败同一套按段重试。"""
+    from app.service import transcription_service as ts
+
+    storage = _storage_with_media(tmp_path, TOKEN)
+    original = ts.ffmpeg_client.extract_audio
+
+    async def fail_once(
+        media_path,
+        dest,
+        *,
+        start_seconds=None,
+        duration_seconds=None,
+        **kwargs,
+    ):
+        if start_seconds is not None and fail_once.left:
+            fail_once.left -= 1
+            raise FfmpegError("ffmpeg slice failed")
+        return await original(
+            media_path,
+            dest,
+            start_seconds=start_seconds,
+            duration_seconds=duration_seconds,
+            **kwargs,
+        )
+
+    fail_once.left = 1
+    monkeypatch.setattr(ts.ffmpeg_client, "extract_audio", fail_once)
+
+    result = _run_transcribe(storage, TOKEN, FakeAsrClient(rig.cuts))
+
+    assert result.utterances == 4
+    assert result.skipped_seconds == 0
+
+
+@pytest.mark.usefixtures("_runtime_defaults", "_memory_db")
 def test_flaky_rejection_is_retried_whole_before_splitting(tmp_path: Path, rig: Rig):
     """内容审核抖一下不该把整段切碎：切得越碎，云端说话人编号越对不上。"""
     storage = _storage_with_media(tmp_path, TOKEN)
@@ -704,3 +778,13 @@ def test_transcribe_requires_r2(tmp_path: Path, rig: Rig, monkeypatch: pytest.Mo
 
     with pytest.raises(TranscriptionError, match="R2"):
         _run_transcribe(storage, TOKEN, FakeAsrClient(rig.cuts))
+
+
+def test_can_self_transcribe_is_false_when_r2_is_off(monkeypatch: pytest.MonkeyPatch):
+    from app.service.transcription_flow import can_self_transcribe
+
+    monkeypatch.setattr(
+        "app.service.r2_media_service.r2_media_service.enabled",
+        lambda: False,
+    )
+    assert asyncio.run(can_self_transcribe(TOKEN, owner_user_id=OWNER)) is False

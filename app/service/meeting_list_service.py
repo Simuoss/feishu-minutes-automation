@@ -69,11 +69,12 @@ class MeetingListService:
         resolved_start = start_time
         resolved_end = end_time
         if resolved_start is None and resolved_end is None:
-            span_days = max(days or 30, 1)
+            # 未指定时间窗时拉满飞书接口允许的一年，避免默认 30 天把旧课挡在外面
+            span_days = max(days or 366, 1)
             resolved_start = now - timedelta(days=span_days)
             resolved_end = now
         elif resolved_start is None:
-            resolved_start = (resolved_end or now) - timedelta(days=30)
+            resolved_start = (resolved_end or now) - timedelta(days=366)
         elif resolved_end is None:
             resolved_end = now
 
@@ -94,6 +95,9 @@ class MeetingListService:
         )
 
         tokens = [item.token for item in search_result.items if item.token]
+        from app.service.pipeline_queue import inflight_meeting_keys
+
+        inflight = await inflight_meeting_keys()
         async with UnitOfWork() as uow:
             assert uow.meeting_records is not None
             # 普通用户只看自己名下记录；超管(owner_user_id=None)可看任意归属的最新记录
@@ -147,8 +151,15 @@ class MeetingListService:
                     "summary_status": (
                         self._summary_status(
                             item.token,
-                            owner_user_id=owner_user_id,
+                            owner_user_id=record.owner_user_id
+                            if record and record.owner_user_id is not None
+                            else owner_user_id,
                             db_summary_status=record.summary_status if record else None,
+                            pipeline_inflight=(
+                                record is not None
+                                and record.owner_user_id is not None
+                                and (record.owner_user_id, item.token) in inflight
+                            ),
                         )
                         if owned
                         else "NONE"

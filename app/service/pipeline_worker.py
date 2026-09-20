@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 
 from app.core import runtime_config
 from app.data_model.entity.pipeline_job import PipelineJobEntity
+from app.service.metadata_db_service import set_summary_status
 from app.service.pipeline_job_service import update_job
 from app.service.pipeline_queue import (
     JOB_KINDS,
@@ -37,6 +38,7 @@ SKIP_REASON_MAX = 64
 
 class PipelineWorker:
     def __init__(self) -> None:
+        self._boot_task: asyncio.Task[None] | None = None
         self._loop_task: asyncio.Task[None] | None = None
         self._heal_task: asyncio.Task[None] | None = None
         self._inflight: set[asyncio.Task[None]] = set()
@@ -59,14 +61,26 @@ class PipelineWorker:
             # 少写一个 handler 的后果是那类作业永远排着不动，还不如起不来
             raise RuntimeError(f"这些作业类型没有对应的执行入口：{missing}")
         loop = asyncio.get_running_loop()
+        if self._boot_task is None or self._boot_task.done():
+            self._boot_task = loop.create_task(self._boot(), name="pipeline-boot")
+        logger.info("流水线 worker 已启动")
+
+    async def _boot(self) -> None:
+        # 先收回上一进程留下的进行中作业，再开始领活，避免刚 claim 的被踢回队列
+        await requeue_orphaned_running()
+        loop = asyncio.get_running_loop()
         if self._loop_task is None or self._loop_task.done():
             self._loop_task = loop.create_task(self._run(), name="pipeline-worker")
         if self._heal_task is None or self._heal_task.done():
             self._heal_task = loop.create_task(self._heal_loop(), name="pipeline-heal")
-        logger.info("流水线 worker 已启动")
 
     async def stop(self) -> None:
-        for task in (self._loop_task, self._heal_task, *list(self._inflight)):
+        for task in (
+            self._boot_task,
+            self._loop_task,
+            self._heal_task,
+            *list(self._inflight),
+        ):
             if task is not None:
                 task.cancel()
         self._inflight.clear()
@@ -103,7 +117,6 @@ class PipelineWorker:
             await update_job(job_id)
 
     async def _heal_loop(self) -> None:
-        await requeue_orphaned_running()
         while True:
             try:
                 await self._heartbeat_inflight()
@@ -151,6 +164,12 @@ class PipelineWorker:
                 error_message=str(exc),
                 finished=True,
             )
+            if job.job_type == JOB_SUMMARY:
+                await set_summary_status(
+                    job.minute_token,
+                    "FAILED",
+                    owner_user_id=job.owner_user_id,
+                )
         finally:
             self._inflight_job_ids.discard(job.id)
 
@@ -181,8 +200,12 @@ class PipelineWorker:
                 error_message=result.error_message,
                 finished=True,
             )
+            await set_summary_status(
+                job.minute_token, "FAILED", owner_user_id=job.owner_user_id
+            )
             return
         if result.status != "COMPLETED":
+            # 已在跑的那一轮会把自己收尾；这里不再把作业晾成 RUNNING
             return
         await update_job(
             job.id,
@@ -190,6 +213,9 @@ class PipelineWorker:
             stage="DONE",
             percent=100.0,
             finished=True,
+        )
+        await set_summary_status(
+            job.minute_token, "COMPLETED", owner_user_id=job.owner_user_id
         )
 
     @staticmethod

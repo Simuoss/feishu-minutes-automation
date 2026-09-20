@@ -1,6 +1,10 @@
 """R2 桶 CORS 覆盖判断与 AccessDenied 识别。"""
 
-from app.integrations.r2_client import _is_access_denied, cors_rules_cover_origins
+from app.integrations.r2_client import (
+    _is_access_denied,
+    _is_incomplete_body,
+    cors_rules_cover_origins,
+)
 
 
 class _Denied(Exception):
@@ -56,3 +60,15 @@ def test_cors_rules_can_be_asked_about_put():
 def test_is_access_denied():
     assert _is_access_denied(_Denied("AccessDenied"))
     assert not _is_access_denied(_Denied("NoSuchCORSConfiguration"))
+
+
+def test_is_incomplete_body():
+    assert _is_incomplete_body(_Denied("IncompleteBody"))
+    assert _is_incomplete_body(
+        Exception(
+            "An error occurred (IncompleteBody) when calling the PutObject "
+            "operation: You did not provide the number of bytes specified "
+            "by the Content-Length HTTP header."
+        )
+    )
+    assert not _is_incomplete_body(_Denied("AccessDenied"))

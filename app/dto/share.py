@@ -13,8 +13,14 @@ class ShareUpdateRequest(BaseModel):
     access_key_id: int | None = None
 
 
+class ShareBatchItemRequest(BaseModel):
+    minute_token: str
+    owner_user_id: int | None = None
+
+
 class ShareBatchCreateRequest(BaseModel):
-    minute_tokens: list[str] = Field(min_length=1)
+    minute_tokens: list[str] = Field(default_factory=list)
+    items: list[ShareBatchItemRequest] = Field(default_factory=list)
     access_mode: str = Field(description="PUBLIC 或 KEY_REQUIRED")
     allow_export: bool = False
     access_key_id: int | None = None
@@ -51,6 +57,7 @@ class ShareListResponse(BaseModel):
 
 class ShareBatchItemResponse(BaseModel):
     minute_token: str
+    owner_user_id: int | None = None
     url: str | None = None
     reused: bool = False
     error: str | None = None

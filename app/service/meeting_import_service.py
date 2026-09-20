@@ -263,5 +263,37 @@ class MeetingImportService:
             await uow.commit()
         return record.id
 
+    async def peek_completed(
+        self, minute_token: str, *, owner_user_id: int
+    ) -> ImportResult | None:
+        """这次 token 是否已经收成会议。commit 重试时用来直接回报成功。"""
+        async with UnitOfWork() as uow:
+            assert uow.meeting_records is not None
+            record = await uow.meeting_records.get_latest_by_minute_token(
+                minute_token, owner_user_id=owner_user_id
+            )
+        if record is None or record.id is None:
+            return None
+        if (record.status or "") != "COMPLETED":
+            return None
+        from app.service.meeting_download_service import LOCAL_IMPORT_EVENT_TYPE
+        from app.service.transcription_flow import SOURCE_IMPORT
+
+        if (record.event_type or "") != LOCAL_IMPORT_EVENT_TYPE:
+            return None
+        kind = (
+            "text"
+            if record.transcript_source == SOURCE_IMPORT and not record.media_relpath
+            else "media"
+        )
+        return ImportResult(
+            minute_token=record.minute_token or minute_token,
+            record_id=record.id,
+            title=record.title or minute_token,
+            kind=kind,
+            duration_ms=record.duration_ms,
+            has_video=bool(record.has_video),
+        )
+
 
 meeting_import_service = MeetingImportService()

@@ -58,6 +58,7 @@ class ImportResponse(BaseModel):
     kind: str
     duration_ms: int | None = None
     has_video: bool = False
+    owner_user_id: int
     message: str
 
 
@@ -111,6 +112,14 @@ async def commit_import(payload: CommitRequest, request: Request) -> ImportRespo
     if payload.object_key != expected:
         # key 由服务器算，客户端只能原样回传；不一致就是在试别人的前缀
         raise HTTPException(status_code=400, detail="对象路径与本次导入不匹配")
+    existing = await meeting_import_service.peek_completed(
+        payload.minute_token, owner_user_id=owner
+    )
+    if existing is not None:
+        # 上次已经入库，客户端没收到 200 又来一次：直接回报成功，再顺手清临时对象
+        await r2_client.delete_object(payload.object_key)
+        return _to_response(existing, owner)
+
     if not await r2_client.exists(payload.object_key):
         raise HTTPException(
             status_code=400, detail="R2 上找不到上传的文件，请重新上传"
@@ -118,6 +127,7 @@ async def commit_import(payload: CommitRequest, request: Request) -> ImportRespo
 
     staging = Path(tempfile.gettempdir()) / "lark-import" / payload.minute_token
     local = staging / sanitize_filename(payload.filename)
+    imported = False
     try:
         await r2_client.download_file(payload.object_key, local)
         result = await meeting_import_service.import_file(
@@ -127,14 +137,18 @@ async def commit_import(payload: CommitRequest, request: Request) -> ImportRespo
             title=payload.title,
             minute_token=payload.minute_token,
         )
+        imported = True
     except MeetingImportError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except R2ClientError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-        # 临时对象删不掉只是留个孤儿，不该影响导入结果
-        await r2_client.delete_object(payload.object_key)
+        # 失败时留下 R2 原件，用户可以再 commit 一次，不必整文件重传
+        if imported:
+            await r2_client.delete_object(payload.object_key)
 
-    return _to_response(result)
+    return _to_response(result, owner)
 
 
 @router.post("/upload", response_model=ImportResponse)
@@ -178,10 +192,10 @@ async def upload_import(
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
-    return _to_response(result)
+    return _to_response(result, owner)
 
 
-def _to_response(result) -> ImportResponse:
+def _to_response(result, owner_user_id: int) -> ImportResponse:
     if result.kind == "media":
         message = "已导入，正在排队转写与生成纪要"
     else:
@@ -192,5 +206,6 @@ def _to_response(result) -> ImportResponse:
         kind=result.kind,
         duration_ms=result.duration_ms,
         has_video=result.has_video,
+        owner_user_id=owner_user_id,
         message=message,
     )

@@ -173,40 +173,51 @@ async def create_shares_batch(
     request: Request,
     owner_user_id: int | None = None,
 ) -> ShareBatchCreateResponse:
-    owned_tokens: list[str] = []
-    resolved_owner: int | None = None
-    for token in body.minute_tokens:
+    from collections import defaultdict
+
+    pairs: list[tuple[str, int | None]] = (
+        [(row.minute_token, row.owner_user_id) for row in body.items]
+        if body.items
+        else [(token, owner_user_id) for token in body.minute_tokens]
+    )
+    by_owner: dict[int, list[str]] = defaultdict(list)
+    for token, item_owner in pairs:
         try:
             owner = await assert_meeting_readable(
-                request, token, owner_user_id=owner_user_id
+                request,
+                token,
+                owner_user_id=item_owner if item_owner is not None else owner_user_id,
             )
-            owned_tokens.append(token)
-            resolved_owner = owner
+            by_owner[owner].append(token)
         except HTTPException:
             continue
-    if not owned_tokens or resolved_owner is None:
+    if not by_owner:
         raise HTTPException(status_code=404, detail="没有可分享的会议（仅能分享自己的）")
+    created = []
     try:
-        items = await share_service.ensure_shares_batch(
-            ShareBatchEnsureEntity(
-                minute_tokens=owned_tokens,
-                access_mode=body.access_mode,
-                allow_export=body.allow_export,
-                access_key_id=body.access_key_id,
-            ),
-            owner_user_id=resolved_owner,
-        )
+        for owner, tokens in by_owner.items():
+            for item in await share_service.ensure_shares_batch(
+                ShareBatchEnsureEntity(
+                    minute_tokens=tokens,
+                    access_mode=body.access_mode,
+                    allow_export=body.allow_export,
+                    access_key_id=body.access_key_id,
+                ),
+                owner_user_id=owner,
+            ):
+                created.append((owner, item))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return ShareBatchCreateResponse(
         items=[
             ShareBatchItemResponse(
                 minute_token=item.minute_token,
+                owner_user_id=owner,
                 url=share_service.share_url(item.share.share_token) if item.share else None,
                 reused=item.reused,
                 error=item.error,
             )
-            for item in items
+            for owner, item in created
         ]
     )
 

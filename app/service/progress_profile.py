@@ -93,7 +93,9 @@ def classify_progress_profile(
         if media_kind == "text":
             return PROFILE_IMPORT_TEXT
         if media_kind == "audio":
-            return PROFILE_IMPORT_AUDIO
+            if needs_asr:
+                return PROFILE_IMPORT_AUDIO
+            return ProgressProfile("import_audio", "上传音频", False, False, False)
         return PROFILE_IMPORT_VIDEO
 
     has_figures = media_kind == "video"

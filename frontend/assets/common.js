@@ -27,17 +27,17 @@ function parseTimeMs(raw) {
   const text = String(raw).trim();
   if (!text) return null;
   // 飞书入库的 create_time 经常是纯数字毫秒串；Date.parse 认不出来会变成 Invalid Date
+  // 与后端 parse_create_time 对齐：大于 1e10 按毫秒，否则大于 1e9 按秒
   if (/^\d+$/.test(text)) {
     const n = Number(text);
     if (!Number.isFinite(n)) return null;
-    if (n > 1e12) return n;
-    if (n > 1e11) return n * 1000;
+    if (n > 10_000_000_000) return n;
     if (n > 1e9) return n * 1000;
     return null;
   }
   const n = Number(text);
-  if (Number.isFinite(n) && n > 1e11) {
-    return n > 1e12 ? n : n * 1000;
+  if (Number.isFinite(n) && n > 1e9) {
+    return n > 10_000_000_000 ? n : n * 1000;
   }
   // 仅飞书式 YYYY.MM.DD… 把日期点换成横杠；勿动 ISO 毫秒小数点，否则会解析失败甩出原串
   const normalized = /^\d{4}\.\d{1,2}\.\d{1,2}\b/.test(text)
@@ -613,6 +613,7 @@ async function refreshSessions() {
     );
   }
   if (tasks.length) await Promise.all(tasks);
+  if (isSuperAdminView()) return Boolean(getSuperJwt() || getSuperRefresh());
   return Boolean(getUserJwt() || getUserRefresh());
 }
 
@@ -771,6 +772,14 @@ async function apiFetch(path, options = {}) {
           retryHeaders.set("Content-Type", "application/json");
         }
         return fetch(url, { ...options, headers: retryHeaders });
+      }
+      if (isSuperAdminView()) {
+        clearSuperJwt();
+        setAdminViewMode("user");
+        if (getUserJwt() || getUserRefresh()) {
+          location.reload();
+          throw new Error("超级管理端登录已过期");
+        }
       }
       clearAdminToken();
       const next = `${location.pathname}${location.search}`;

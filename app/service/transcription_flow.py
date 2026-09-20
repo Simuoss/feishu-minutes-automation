@@ -63,6 +63,8 @@ async def can_self_transcribe(minute_token: str, *, owner_user_id: int) -> bool:
     from app.service.meeting_download_service import LOCAL_IMPORT_EVENT_TYPE
     from app.service.r2_media_service import r2_media_service
 
+    if not r2_media_service.enabled():
+        return False
     if has_media_for_asr(minute_token, owner_user_id=owner_user_id):
         return True
     if r2_media_service.enabled():
@@ -107,8 +109,12 @@ async def evaluate_transcript_coverage(
     # 本地导入的音视频本来就没有飞书转写。覆盖率是给「飞书只转了前几分钟」用的，
     # 探不出时长时会得到 None，再被当成「沿用飞书」，音频导入就会空转。
     if is_local_import and not (text and text.strip()):
-        if needs_self_transcription(0.0) and has_media_for_asr(
-            minute_token, owner_user_id=owner_user_id
+        from app.service.r2_media_service import r2_media_service
+
+        if (
+            needs_self_transcription(0.0)
+            and has_media_for_asr(minute_token, owner_user_id=owner_user_id)
+            and r2_media_service.enabled()
         ):
             logger.info(
                 "本地导入尚无转写，改走自建转写 token=%s", minute_token
@@ -127,6 +133,14 @@ async def evaluate_transcript_coverage(
         )
         return None, False
     decision = needs_self_transcription(coverage)
+    from app.service.r2_media_service import r2_media_service
+
+    if decision and not r2_media_service.enabled():
+        logger.info(
+            "自建转写需要公网直链，当前未启用 R2，沿用现有转写 token=%s",
+            minute_token,
+        )
+        decision = False
     if decision and not has_media_for_asr(minute_token, owner_user_id=owner_user_id):
         # 纯文本会议、或只下了转写没下媒体的会议：硬排转写只会攒一条失败作业
         logger.info(

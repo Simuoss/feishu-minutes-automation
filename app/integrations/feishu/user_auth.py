@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import logging
@@ -59,6 +60,17 @@ def decode_jwt_scope(access_token: str | None) -> str | None:
         return None
     scope = data.get("scope")
     return scope if isinstance(scope, str) else None
+
+
+_REFRESH_LOCKS: dict[int, asyncio.Lock] = {}
+
+
+def _refresh_lock(user_id: int) -> asyncio.Lock:
+    lock = _REFRESH_LOCKS.get(user_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _REFRESH_LOCKS[user_id] = lock
+    return lock
 
 
 class UserAuthRequiredError(RuntimeError):
@@ -184,18 +196,32 @@ class FeishuUserAuthClient:
         return payload
 
     async def refresh_access_token(self) -> dict[str, Any]:
-        stored = await self._load_stored()
-        if not stored or not stored.get("refresh_token"):
-            raise UserAuthRequiredError("缺少 refresh_token，请重新登录飞书授权")
-        body = {
-            "grant_type": "refresh_token",
-            "client_id": settings.feishu_app_id,
-            "client_secret": settings.feishu_app_secret,
-            "refresh_token": stored["refresh_token"],
-        }
-        data = await self._post_token(body)
-        self._persist_token_response(data)
-        return data
+        async with _refresh_lock(self._user_id):
+            stored = await self._load_stored()
+            if not stored or not stored.get("refresh_token"):
+                raise UserAuthRequiredError("缺少 refresh_token，请重新登录飞书授权")
+            body = {
+                "grant_type": "refresh_token",
+                "client_id": settings.feishu_app_id,
+                "client_secret": settings.feishu_app_secret,
+                "refresh_token": stored["refresh_token"],
+            }
+            try:
+                data = await self._post_token(body)
+            except Exception:
+                latest = await self._load_stored()
+                if (
+                    latest
+                    and latest.get("access_token")
+                    and latest.get("refresh_token")
+                    and latest.get("refresh_token") != stored.get("refresh_token")
+                ):
+                    # 别人已经换成功了，用库里的新票，不要报授权失效
+                    self._cache_from_stored(latest)
+                    return latest
+                raise
+            self._persist_token_response(data)
+            return data
 
     async def get_user_access_token(self, *, force_refresh: bool = False) -> str:
         if force_refresh:
@@ -377,5 +403,25 @@ class FeishuUserAuthClient:
             "refresh_expires_at": refresh_expires_at,
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
-        self._store.save(self._user_id, record)
-        self._cache_from_stored(record)
+        last_error: BaseException | None = None
+        for attempt in range(3):
+            try:
+                self._store.save(self._user_id, record)
+                self._cache_from_stored(record)
+                return
+            except Exception as exc:  # noqa: BLE001 — 飞书已换票，必须尽量落库
+                last_error = exc
+                logger.warning(
+                    "飞书新票写入失败，重试 %s/3 user=%s: %s",
+                    attempt + 1,
+                    self._user_id,
+                    exc,
+                )
+        logger.error(
+            "飞书新票未能落库，旧 refresh 已作废 user=%s: %s",
+            self._user_id,
+            last_error,
+        )
+        raise UserAuthRequiredError(
+            "飞书授权已更新但未能保存，请重新登录飞书"
+        ) from last_error

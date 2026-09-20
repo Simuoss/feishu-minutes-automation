@@ -26,6 +26,7 @@ from app.integrations.asr.step_asr_client import (
     AsrUtterance,
     StepAsrClient,
 )
+from app.integrations.r2_client import R2ClientError
 from app.integrations.video.ffmpeg_client import FfmpegError, ffmpeg_client
 from app.repository.uow import UnitOfWork
 from app.service import voiceprint_service as vp
@@ -363,16 +364,22 @@ class TranscriptionService:
 
             返回值带一个调用编号：每次调用的 speaker_N 只在这一次调用内有效，
             跨调用的身份得留给声纹层判定，编号必须彼此隔离。
+
+            序号必须在让出事件循环之前就钉死。ffmpeg 抽段会 await，期间别的
+            协程也会自增同一个计数器；要是切片文件名和 R2 key 再去读活值，
+            三路并发会写到同一个对象上，后写的覆盖先写的，先写的那路上传
+            还会被 R2 以 IncompleteBody 拒掉。
             """
             nonlocal part_seq
             async with semaphore:
                 part_seq += 1
-                tag = f"c{part_seq}"
+                seq = part_seq
+                tag = f"c{seq}"
                 if total_chunks == 1 and start <= 0 and length >= total_seconds - 1:
                     url = await r2_media_service.presign_asr_audio_key(audio_key)
                     chunk_key = None
                 else:
-                    part = audio_path.with_name(f"chunk_{part_seq:03d}.mp3")
+                    part = audio_path.with_name(f"chunk_{seq:03d}.mp3")
                     await ffmpeg_client.extract_audio(
                         audio_path,
                         part,
@@ -380,7 +387,7 @@ class TranscriptionService:
                         duration_seconds=length,
                     )
                     chunk_key = r2_media_service.asr_chunk_key(
-                        minute_token, part_seq, owner_user_id=owner_user_id
+                        minute_token, seq, owner_user_id=owner_user_id
                     )
                     await r2_media_service.upload_asr_audio(
                         part, chunk_key, minute_token=minute_token
@@ -411,7 +418,7 @@ class TranscriptionService:
                 try:
                     tag, utterances = await call_asr(start, length)
                     break
-                except AsrRequestError as exc:
+                except (AsrRequestError, R2ClientError, FfmpegError) as exc:
                     if attempt == 1:
                         logger.warning(
                             "识别失败，原样重试一次 token=%s %.0f~%.0fs：%s",

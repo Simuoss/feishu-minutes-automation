@@ -43,6 +43,17 @@ def test_import_audio_transcribes_without_figures():
     assert profile.has_figures is False
 
 
+def test_import_audio_without_asr_hides_transcribe_bar():
+    profile = classify_progress_profile(
+        event_type=LOCAL_IMPORT_EVENT_TYPE,
+        transcript_source=SOURCE_IMPORT,
+        media_kind="audio",
+    )
+    assert profile.id == "import_audio"
+    assert profile.has_transcribe is False
+    assert profile.has_figures is False
+
+
 def test_import_video_has_transcribe_and_figures():
     profile = classify_progress_profile(
         event_type=LOCAL_IMPORT_EVENT_TYPE,
