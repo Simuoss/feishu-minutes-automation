@@ -63,7 +63,7 @@
 - 纪要：`/share.html?s=...&tab=summary&q=<引文前 60 字>`。markdown 渲染后没有行号，只能带引文让前端在 DOM 里找；找不到就只切 tab。
 - 访客侧换成 `/share.html?s=<share_token>`，超管侧多带 `owner_user_id`。
 
-前端落地在 [frontend/assets/deep-link.js](../frontend/assets/deep-link.js)，`meeting.js` 与 `share.js` 在决定初始 tab 的地方让它先接管。
+前端落地在 [frontend/assets/js/lib/deep-link.js](../frontend/assets/js/lib/deep-link.js)，详情页与分享页在决定初始 tab 的地方让它先接管。
 
 ## 配额
 

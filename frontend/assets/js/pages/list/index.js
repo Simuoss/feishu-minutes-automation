@@ -1,4 +1,4 @@
-/* 列表页入口：绑事件、启动。具体能力在 list-*.js。 */
+/* 列表页入口：绑事件、启动。 */
 
 $("#page-size").value = String(state.pageSize);
 $("#sort-order").value = state.sortOrder;

@@ -331,13 +331,13 @@ class SystemConfigService:
         catalog = default_catalog()
         async with UnitOfWork() as uow:
             assert uow.system_configs is not None
-            await uow.system_configs.ensure_defaults(catalog)
+            _ = await uow.system_configs.ensure_defaults(catalog)
             # LLM_CONCURRENCY：语义改为全局调用池；仍为历史默认 4 时升到 20，并刷新说明
             llm_seed = next((c for c in catalog if c.key == "LLM_CONCURRENCY"), None)
             existing = await uow.system_configs.get("LLM_CONCURRENCY")
             if llm_seed is not None and existing is not None:
                 bump = existing.value.strip() == "4"
-                await uow.system_configs.update(
+                _ = await uow.system_configs.update(
                     SystemConfigUpdateEntity(
                         key="LLM_CONCURRENCY",
                         description=llm_seed.description,
@@ -350,6 +350,15 @@ class SystemConfigService:
                         "已将 LLM_CONCURRENCY 从历史默认 4 提升为 %s（全局大模型调用池）",
                         settings.llm_concurrency,
                     )
+            key_quota = await uow.system_configs.get("AGENT_DAILY_QUOTA_KEY")
+            if key_quota is not None and key_quota.value.strip() == "200":
+                _ = await uow.system_configs.update(
+                    SystemConfigUpdateEntity(
+                        key="AGENT_DAILY_QUOTA_KEY",
+                        value="0",
+                    )
+                )
+                logger.info("已将 AGENT_DAILY_QUOTA_KEY 从 200 改回不限")
             for key in RETIRED_KEYS:
                 if await uow.system_configs.delete(key):
                     logger.info("配置项 %s 已下线，改到 .env 里配（模型三件套要一起改）", key)

@@ -170,7 +170,7 @@ FRONTEND_ORIGIN=https://larkmeeting.example.com
 API_PUBLIC_BASE=https://larkmeeting.example.com
 ```
 
-前端 [`config.js`](frontend/assets/config.js) 使用 `${location.origin}/api/v1`，一般无需再改。重启后端使 CORS / 绝对 URL 生效。
+前端 [`config.js`](frontend/assets/js/lib/config.js) 使用 `${location.origin}/api/v1`，一般无需再改。重启后端使 CORS / 绝对 URL 生效。
 
 #### 4. 飞书 OAuth / SSO 回调
 

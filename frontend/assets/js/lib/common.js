@@ -81,7 +81,7 @@ function escapeHtml(text) {
 }
 
 /**
- * 在容器内生成二维码（依赖 /assets/vendor/qrcode.min.js 的 QRCode）。
+ * 在容器内生成二维码（依赖 /assets/js/vendor/qrcode.min.js 的 QRCode）。
  * @param {HTMLElement | null} container
  * @param {string} text
  * @param {number} [size]
