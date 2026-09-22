@@ -9,7 +9,7 @@ flowchart TD
     LARK["飞书开放平台"] -->|"妙记生成事件（长连接）"| API
     USER["浏览器<br/>管理端 / 分享页"] -->|"HTTP · SSE"| WEB["静态前端 :7355"]
     USER -.->|"本地导入直传"| R2
-    WEB -->|"/api 反代"| API["FastAPI :7354"]
+    WEB -->|"/api 反代（serve.py 或容器 Nginx）"| API["FastAPI :7354"]
     API --> SVC["Service<br/>下载 · 导入 · 转写 · 声纹 · 纪要 · 分享"]
     SVC <--> JOBS["作业队列 + Worker<br/>TRANSCRIBE / SUMMARY / SHARE_VIDEO / VOICEPRINT"]
     SVC -->|"识别 · 判定 · 成文"| MODEL["阶跃开放平台"]
@@ -24,7 +24,7 @@ flowchart TD
 | 本地磁盘 | `data/meetings/{owner_user_id}/{minute_token}/`：转写、纪要正文、抽帧中间态；原片在分享片上云且纪要完成后清理 |
 | R2（可选） | 配图、压缩分享视频、自建转写的音轨中转、本地导入的直传落点；播放优先签名 URL，未就绪时回落本地。详见 [媒体存储](media-storage.md) |
 
-资源按 `(owner_user_id, minute_token)` 隔离。前端 `apiBase` 为当前站点 `/api/v1`；本地由 `serve.py` 反代，公网由 Tunnel 路径分流。
+资源按 `(owner_user_id, minute_token)` 隔离。前端 `apiBase` 为当前站点 `/api/v1`。本机代码跑时由 `serve.py` 反代 `/api`；容器里由 Nginx 反代。公网一律由 Tunnel 按路径分流，不再经前端多绕一层。
 
 ## 一场妙记走完的路
 

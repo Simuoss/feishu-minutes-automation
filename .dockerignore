@@ -1,0 +1,32 @@
+# 构建上下文只要依赖清单和 nginx 配置，应用代码运行时挂载
+.git
+.cursor
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.idea
+.vscode
+
+data
+models
+*.log
+.tmp
+
+.env
+.env.*
+!.env.example
+
+# 打镜像用不到的仓库内容
+docs
+tests
+scripts
+frontend
+*.md
+LICENSE
+cloudflared*.yml
+cloudflared*.yaml

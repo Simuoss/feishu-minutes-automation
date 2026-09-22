@@ -24,8 +24,9 @@ class LlmEndpoint:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=".env",
+    model_config: SettingsConfigDict = SettingsConfigDict(  # pyright: ignore[reportIncompatibleVariableOverride]
+        # 本机与容器共用根目录 .env；docker/.env 只放编排变量，后读的覆盖先读的
+        env_file=(".env", "docker/.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

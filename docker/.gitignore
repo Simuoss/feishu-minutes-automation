@@ -1,0 +1,6 @@
+# 编排目录里的密钥与本机覆盖，不进仓库
+.env
+cloudflared.yml
+cloudflared.yaml
+*-credentials.json
+*.token

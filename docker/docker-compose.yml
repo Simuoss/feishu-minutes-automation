@@ -1,0 +1,42 @@
+# 在仓库根目录执行：
+#   docker compose -f docker/docker-compose.yml up -d --build
+# 要用容器里的隧道（而不是本机 Cloudflared 服务）时再加 --profile tunnel
+name: larkmeeting
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    env_file:
+      - ../.env
+    environment:
+      PYTHONUNBUFFERED: "1"
+    working_dir: /app
+    init: true
+    volumes:
+      - ..:/app
+    ports:
+      - "7354:7354"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    volumes:
+      - ../frontend:/usr/share/nginx/html:ro
+    ports:
+      - "7355:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN:-}
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped

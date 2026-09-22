@@ -66,6 +66,46 @@ R2_ENABLED=false
 
 `.env` 中密钥类项常驻；下载并发、纪要/脱敏/R2 画质等业务阈值首次启动写入 `system_configs`，之后以超管「系统配置」页为准（详见 `.env.example` 分区注释）。
 
+本机代码跑和容器跑共用仓库根目录这份 `.env`、同一份 `data/` 和 `models/`。两种方式不要同时开，端口和 SQLite 会抢。
+
+## 快速开始（容器）
+
+前后端各打一个镜像。应用代码不打进镜像，compose 用相对目录挂仓库根和 `frontend/`，改代码不用重打镜像。编排文件都在 [`docker/`](docker/)。
+
+```bash
+# 业务密钥仍用仓库根目录的 .env（没有就从 .env.example 拷）
+copy .env.example .env
+
+# 只要隧道 token 这类编排变量时再拷一份
+copy docker\.env.example docker\.env
+
+# 在仓库根目录
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+- 前端：<http://127.0.0.1:7355>（容器内 Nginx，本机访问时把 `/api` 转到后端容器）
+- 后端：<http://127.0.0.1:7354>
+- 登录、超管口令、模型密钥：和本机代码跑同一套，读根目录 `.env`
+
+本机已经在跑 Cloudflared 服务、ingress 指着 `127.0.0.1:7354/7355` 的，这样就能用，不必再起容器里的隧道。
+
+要用 compose 里的 `cloudflared`（一条 Named Tunnel 同时打到两个容器）时：
+
+1. 先停掉本机 `Cloudflared` 服务，同一条隧道的 token 不能两边抢
+2. `docker/.env` 填上 `CLOUDFLARED_TOKEN`
+3. 控制台这条隧道的 Public Hostname 改成 Docker 服务名（带 path 的靠前）：
+
+| Public hostname | Path | Service |
+|-----------------|------|---------|
+| `larkmeeting.example.com` | `/api*` | `http://api:7354` |
+| `larkmeeting.example.com` | （空） | `http://web:80` |
+
+```bash
+docker compose -f docker/docker-compose.yml --profile tunnel up -d --build
+```
+
+示例 ingress 见 [`docker/cloudflared.ingress.example.yml`](docker/cloudflared.ingress.example.yml)。浏览器只认一个 HTTPS 域名，前端 `apiBase` 仍是 `${location.origin}/api/v1`。
+
 ## 模型分工
 
 六个环节各调一次模型，负载差得很远，所以每个环节都有自己的一组 `BASE_URL` / `API_KEY` / `MODEL`，加上兜底那组共**七组**：
@@ -123,21 +163,25 @@ SPEAKER_EMBEDDING_MODEL_PATH=models/3dspeaker_speech_campplus_sv_zh-cn_16k-commo
 
 | 组件 | 作用 | 本项目用法 |
 |------|------|------------|
-| Named Tunnel | 把本机 7355/7354 暴露为 HTTPS | **推荐单域名**：`/api*`→7354，其余→7355 |
+| Named Tunnel | 一个域名同时进前端和 API | **推荐单域名**：`/api*`→后端，其余→前端 |
 | R2 | 对象存储 | 配图 + 压缩分享视频 + 本地导入直传；私有桶 + 短时签名 URL |
 
-示例域名：
+示例域名 `https://larkmeeting.example.com`，分流目标看隧道跑在哪：
 
-- 同域（推荐）：`https://larkmeeting.example.com`  
-  - `/api*` → `http://127.0.0.1:7354`  
-  - 其余 → `http://127.0.0.1:7355`  
-- 本地：`python frontend/serve.py` 已反代 `/api/*` → 7354
+| 隧道跑在 | `/api*` | 其余 |
+|----------|---------|------|
+| 本机 Cloudflared 服务 | `http://127.0.0.1:7354` | `http://127.0.0.1:7355` |
+| compose `--profile tunnel` | `http://api:7354` | `http://web:80` |
 
-示例 ingress 见 [`cloudflared.ingress.example.yml`](cloudflared.ingress.example.yml)。开了 R2 的话，桶还要配 CORS，见下面 [R2 桶 CORS](#3-桶-cors浏览器要直接连-r2)。
+本机代码跑时 `python frontend/serve.py` 也会反代 `/api/*` → 7354；容器里同样的事由 Nginx 做。公网请求由 Tunnel 直接打到对应进程，不再经前端反代一层。
+
+示例 ingress：本机用 [`cloudflared.ingress.example.yml`](cloudflared.ingress.example.yml)，容器用 [`docker/cloudflared.ingress.example.yml`](docker/cloudflared.ingress.example.yml)。开了 R2 的话，桶还要配 CORS，见下面 [R2 桶 CORS](#3-桶-cors浏览器要直接连-r2)。
 
 ### A. Cloudflare Tunnel（公网入口）
 
 #### 1. 安装 cloudflared
+
+隧道跑在本机时才需要装。compose 加 `--profile tunnel` 时用镜像里的 `cloudflared`，跳过这步。
 
 ```powershell
 winget install --id Cloudflare.cloudflared -e
@@ -156,10 +200,10 @@ winget install --id Cloudflare.cloudflared -e
 Start-Service Cloudflared
 ```
 
-4. 添加 **Public Hostname**（同一 hostname 两条，**带 path 的靠前**）：
+4. 添加 **Public Hostname**（同一 hostname 两条，**带 path 的靠前**）。本机 Cloudflared 写回环地址；隧道若改到 compose 里，把右边换成 `http://api:7354` / `http://web:80`：
 
-| Public hostname | Path | Service |
-|-----------------|------|---------|
+| Public hostname | Path | Service（本机隧道） |
+|-----------------|------|---------------------|
 | `larkmeeting.example.com` | `/api*` | `http://127.0.0.1:7354` |
 | `larkmeeting.example.com` | （空） | `http://127.0.0.1:7355` |
 
@@ -259,7 +303,7 @@ R2 每月约有 **10GB 存储** 与读写操作免费额度（以官网为准）
 
 ### C. 配置检查清单
 
-1. Tunnel 服务 Running；同域 `/api*`→7354、其余→7355  
+1. Tunnel 服务 Running；同域 `/api*`→后端、其余→前端（本机写 127.0.0.1，compose 隧道写服务名）  
 2. `FRONTEND_ORIGIN` / `API_PUBLIC_BASE` 为同一公网域名  
 3. 需要媒体加速：`R2_ENABLED=true`、密钥齐全、重启后端；桶 CORS 按 [上面那节](#3-桶-cors浏览器要直接连-r2) 配好，`AllowedOrigins` 覆盖前端域名、方法里有 `PUT`、暴露 `ETag`  
 4. 分享页配图 401：确认已拿到访问票再渲染纪要（当前前端会先取票）  
@@ -338,8 +382,10 @@ https://larkmeeting.example.com/api/v1/auth/feishu/callback
 | `scripts/migrate_aux_tables_owner_keys.py` | 附属表补齐 owner 维度 |
 | `scripts/cleanup_filesystem_meta.py` | 清理已迁库的残留 meta 文件 |
 | `scripts/_e2e_replay_minute.py` | 联调：清理并重放指定妙记下载（`--token`/`--owner` 必填） |
-| `python -m app.main` | 后端 |
-| `python frontend/serve.py` | 前端（含 `/api` → 7354 反代） |
+| `python -m app.main` | 本机后端 |
+| `python frontend/serve.py` | 本机前端（含 `/api` → 7354 反代） |
+| `docker compose -f docker/docker-compose.yml up -d` | 容器前后端（代码挂载，不进镜像） |
+| `docker compose -f docker/docker-compose.yml --profile tunnel up -d` | 同上，并在容器里跑 Named Tunnel |
 
 ## 外部参考
 

@@ -1,0 +1,24 @@
+# 容器里的 Named Tunnel：目标写成 Compose 服务名，不要写 127.0.0.1。
+# 更省事的做法是 Zero Trust 控制台配两条 Public Hostname，不必用本文件：
+#   1) hostname=larkmeeting.example.com  path=/api*  → http://api:7354
+#   2) hostname=larkmeeting.example.com  path=（空） → http://web:80
+#
+# 本机 Cloudflared 服务（不进容器）请用仓库根目录的 cloudflared.ingress.example.yml，
+# 目标仍是 127.0.0.1:7354 / 7355。两种跑法共用一条隧道时，只开其中一侧，不要抢 token。
+
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: larkmeeting.example.com
+    path: /api*
+    service: http://api:7354
+    originRequest:
+      connectTimeout: 30s
+      keepAliveTimeout: 90s
+  - hostname: larkmeeting.example.com
+    service: http://web:80
+    originRequest:
+      connectTimeout: 30s
+      keepAliveTimeout: 90s
+  - service: http_status:404

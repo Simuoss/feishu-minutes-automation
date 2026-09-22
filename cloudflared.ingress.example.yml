@@ -4,6 +4,7 @@
 #   2) hostname=larkmeeting.example.com  path=（空） → http://127.0.0.1:7355
 #
 # 也可把本文件内容合并进本机 cloudflared config 的 ingress 段。
+# 隧道改到 compose 里时，目标换成服务名，见 docker/cloudflared.ingress.example.yml。
 
 tunnel: <TUNNEL_UUID>
 credentials-file: C:\Windows\System32\config\systemprofile\.cloudflared\<TUNNEL_UUID>.json
