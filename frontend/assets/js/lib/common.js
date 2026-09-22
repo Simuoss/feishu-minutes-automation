@@ -80,6 +80,83 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
+async function renameMeetingTitle(token, title, ownerId) {
+  let url = `/meetings/local/${encodeURIComponent(token)}`;
+  if (ownerId != null && ownerId !== "") {
+    url += `?owner_user_id=${encodeURIComponent(ownerId)}`;
+  }
+  const res = await apiFetch(url, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err.detail === "string" ? err.detail : "改名失败");
+  }
+  return res.json();
+}
+
+/**
+ * 把节点文字换成输入框原地改；回车/失焦提交，Esc 取消。
+ * @param {HTMLElement} host
+ * @param {{ value: string, maxLength?: number, inputClass?: string, onCommit: (next: string) => Promise<void> | void }} opts
+ */
+function startInlineRename(host, opts) {
+  if (!host || host.dataset.renaming === "1") return;
+  const value = opts.value ?? "";
+  const onCommit = opts.onCommit;
+  host.dataset.renaming = "1";
+  const original = host.innerHTML;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = opts.inputClass || "inline-rename-input";
+  input.maxLength = opts.maxLength || 200;
+  input.value = value;
+  input.setAttribute("aria-label", "会议名称");
+  host.replaceChildren(input);
+  input.focus();
+  input.select();
+
+  let done = false;
+  const restore = () => {
+    host.innerHTML = original;
+    delete host.dataset.renaming;
+  };
+  const finish = async (commit) => {
+    if (done) return;
+    done = true;
+    const next = input.value.trim();
+    if (commit && next && next !== value) {
+      try {
+        await onCommit(next);
+      } catch (err) {
+        restore();
+        throw err;
+      }
+    } else {
+      restore();
+      return;
+    }
+    delete host.dataset.renaming;
+  };
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      input.blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      done = true;
+      restore();
+    }
+  });
+  input.addEventListener("click", (e) => e.stopPropagation());
+  input.addEventListener("dblclick", (e) => e.stopPropagation());
+  input.addEventListener("blur", () => {
+    finish(true).catch(() => {});
+  });
+}
+
 /**
  * 在容器内生成二维码（依赖 /assets/js/vendor/qrcode.min.js 的 QRCode）。
  * @param {HTMLElement | null} container

@@ -883,6 +883,29 @@ body {
   text-underline-offset: 2px;
 }
 
+.meeting-title.is-renamable .meeting-title-text,
+#detail-title {
+  cursor: text;
+}
+
+.inline-rename-input {
+  width: 100%;
+  max-width: 36rem;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.1rem 0.35rem;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 4px;
+}
+
+#detail-title .inline-rename-input {
+  max-width: 100%;
+}
+
 .meeting-meta {
   margin: 0.25rem 0 0;
   font-size: 0.8125rem;

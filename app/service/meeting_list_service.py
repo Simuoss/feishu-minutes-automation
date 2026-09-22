@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
+from app.data_model.entity.meeting_record import MeetingRecordUpdateEntity
 from app.integrations.feishu.minutes_client import FeishuMinutesClient
 from app.repository.uow import UnitOfWork
 from app.service.meeting_list_utils import create_time_sort_key
@@ -345,3 +346,22 @@ class MeetingListService:
         if detail is None:
             return None
         return self._decorate_local_meeting(minute_token, detail)
+
+    async def rename_meeting(
+        self, minute_token: str, *, owner_user_id: int, title: str
+    ) -> str:
+        cleaned = (title or "").strip()
+        if not cleaned:
+            raise ValueError("会议名不能为空")
+        async with UnitOfWork() as uow:
+            assert uow.meeting_records is not None
+            record = await uow.meeting_records.get_latest_by_minute_token(
+                minute_token, owner_user_id=owner_user_id
+            )
+            if record is None or record.id is None:
+                raise LookupError("会议不存在")
+            updated = await uow.meeting_records.update(
+                MeetingRecordUpdateEntity(id=record.id, title=cleaned)
+            )
+            await uow.commit()
+        return (updated.title if updated else None) or cleaned

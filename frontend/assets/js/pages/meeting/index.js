@@ -116,6 +116,20 @@ $("#switch-to-asr-btn")?.addEventListener("click", () =>
 $("#switch-to-feishu-btn")?.addEventListener("click", () =>
   switchTranscriptSource("feishu")
 );
+$("#detail-title")?.addEventListener("dblclick", () => {
+  const el = $("#detail-title");
+  if (!el || !detailState.token || el.dataset.renaming === "1") return;
+  if (el.querySelector(".thinking") || el.textContent === "加载失败") return;
+  const current = (el.textContent || "").trim();
+  startInlineRename(el, {
+    value: current,
+    onCommit: async (next) => {
+      await renameMeetingTitle(detailState.token, next, detailState.ownerUserId);
+      el.textContent = next;
+      document.title = `${next} · 飞书妙记`;
+    },
+  });
+});
 $("#scroll-mode-btn").addEventListener("click", toggleScrollMode);
 $("#generate-summary-btn").addEventListener("click", generateSummary);
 $("#refresh-redaction-btn")?.addEventListener("click", () => {

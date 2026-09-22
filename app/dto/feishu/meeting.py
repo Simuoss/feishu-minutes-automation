@@ -84,6 +84,10 @@ class LocalMediaFileResponse(BaseModel):
     url: str
 
 
+class RenameMeetingRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
 class LocalMeetingDetailResponse(BaseModel):
     minute_token: str
     title: str | None = None

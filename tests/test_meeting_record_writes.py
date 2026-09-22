@@ -122,8 +122,8 @@ def test_transcript_only_redownload_keeps_the_media_it_did_not_touch(
     assert record.create_time == "1700000000000"
     # 调用方没带 unique_key，也不该当成置空
     assert record.unique_key == "uk-1"
-    # 这一趟真拉到的东西照常更新
-    assert record.title == "第二次拉的标题"
+    # 标题以库里已有的为准，避免用户改名后被重拉覆盖
+    assert record.title == "第一次拉的标题"
     assert record.transcript_relpath is not None
     assert record.downloaded_at is not None
     assert "张三" in (record.speakers_json or "")

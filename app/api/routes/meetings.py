@@ -18,6 +18,7 @@ from app.dto.feishu.meeting import (
     LocalMediaFileResponse,
     LocalMeetingDetailResponse,
     LocalTranscriptResponse,
+    RenameMeetingRequest,
     SwitchTranscriptSourceRequest,
     TranscriptSourceResponse,
 )
@@ -307,6 +308,26 @@ async def get_local_meeting(
         has_transcript=bool(detail.get("has_transcript")),
         downloaded_at=detail.get("downloaded_at"),
     )
+
+
+@router.patch("/local/{minute_token}", response_model=LocalMeetingDetailResponse)
+async def rename_local_meeting(
+    minute_token: str,
+    payload: RenameMeetingRequest,
+    request: Request,
+    owner_user_id: int | None = None,
+) -> LocalMeetingDetailResponse:
+    """登录用户（或代操作的超管）原地改会议名；只改库里的标题，不动飞书云端。"""
+    owner = resolve_write_owner(request, owner_user_id=owner_user_id)
+    try:
+        title = await _list_service.rename_meeting(
+            minute_token, owner_user_id=owner, title=payload.title
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return LocalMeetingDetailResponse(minute_token=minute_token, title=title)
 
 
 @router.get(

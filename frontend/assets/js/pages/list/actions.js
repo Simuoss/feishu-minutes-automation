@@ -589,19 +589,26 @@ async function confirmShareSelected() {
       throw new Error(typeof err.detail === "string" ? err.detail : "批量分享失败");
     }
     const data = await res.json();
-    const byKey = new Map(
-      (data.items || []).map((row) => [
-        progressItemKey(row.minute_token, row.owner_user_id),
-        row,
-      ])
-    );
+    // 云端列表的 owner_id 是飞书账号，接口回的是本地用户 id；两种 key 都建上，避免对不上当成没链接
+    const byOwnerToken = new Map();
+    const byToken = new Map();
+    for (const row of data.items || []) {
+      if (row.owner_user_id != null && row.minute_token) {
+        byOwnerToken.set(
+          progressItemKey(row.minute_token, row.owner_user_id),
+          row
+        );
+      }
+      if (row.minute_token) byToken.set(String(row.minute_token), row);
+    }
     const lines = [];
     const failed = [];
     let firstUrl = "";
     for (const item of items) {
       const row =
-        byKey.get(progressItemKey(item.minute_token, ownerUserIdFromItem(item))) ||
-        byKey.get(String(item.minute_token));
+        byOwnerToken.get(
+          progressItemKey(item.minute_token, ownerUserIdFromItem(item))
+        ) || byToken.get(String(item.minute_token));
       if (row?.url) {
         if (!firstUrl) firstUrl = row.url;
         lines.push(shareLineForItem(item, row.url));

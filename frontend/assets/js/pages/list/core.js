@@ -737,7 +737,7 @@ function renderList() {
       <input type="checkbox" data-key="${escapeHtml(key)}" data-token="${item.minute_token}" ${state.selected.has(key) ? "checked" : ""} />
       <div class="meeting-body">
         <div class="meeting-title-row">
-          <p class="${titleClass}" data-token="${item.minute_token}" data-open="${canOpen}"${ownerAttr}>${escapeHtml(title)}${localBadge(item)}${summaryBadge(item)}</p>
+          <p class="${titleClass}${canOpen ? " is-renamable" : ""}" data-token="${item.minute_token}" data-open="${canOpen}"${ownerAttr}><span class="meeting-title-text" ${canOpen ? 'title="双击改名，单击打开"' : ""}>${escapeHtml(title)}</span>${localBadge(item)}${summaryBadge(item)}</p>
           ${rowActions}
         </div>
         <p class="meeting-meta">${escapeHtml(meta)}</p>
@@ -759,7 +759,33 @@ function renderList() {
   });
 
   list.querySelectorAll(".meeting-title.clickable").forEach((el) => {
-    el.addEventListener("click", () => openMeeting(el.dataset.token, el.dataset.owner));
+    let openTimer = 0;
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("input") || el.dataset.renaming === "1") return;
+      window.clearTimeout(openTimer);
+      openTimer = window.setTimeout(() => {
+        openMeeting(el.dataset.token, el.dataset.owner);
+      }, 280);
+    });
+    const textEl = el.querySelector(".meeting-title-text");
+    textEl?.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.clearTimeout(openTimer);
+      const item = findItemByTokenOwner(el.dataset.token, el.dataset.owner);
+      if (!item || !canViewLocal(item)) return;
+      startInlineRename(textEl, {
+        value: meetingTitle(item),
+        onCommit: async (next) => {
+          await renameMeetingTitle(item.minute_token, next, ownerUserIdFromItem(item));
+          item.title = next;
+          item.display_info = next;
+          textEl.textContent = next;
+          saveListCache(state.allItems);
+          setStatus(`已改名为「${next}」`);
+        },
+      });
+    });
   });
 
   list.querySelectorAll(".btn-view").forEach((btn) => {

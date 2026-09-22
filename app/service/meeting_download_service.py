@@ -519,11 +519,14 @@ class MeetingDownloadService:
             optional["unique_key"] = unique_key
         async with UnitOfWork() as uow:
             assert uow.meeting_records is not None
+            existing = await uow.meeting_records.get_by_id(record_id)
+            # 库里已有标题（含用户改过的）就留下，只在空着时用飞书这次给的
+            kept_title = (existing.title if existing else None) or minute_info.title
             await uow.meeting_records.update(
                 MeetingRecordUpdateEntity(
                     id=record_id,
                     minute_token=minute_token,
-                    title=minute_info.title,
+                    title=kept_title,
                     duration_ms=minute_info.duration_ms,
                     has_video=has_video,
                     status="COMPLETED",
