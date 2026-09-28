@@ -9,6 +9,14 @@ from app.data_model.entity.user import (
 )
 from app.repository.orm.user import UserORM
 
+
+def _auto_sync_enabled(orm: UserORM) -> bool:
+    raw = getattr(orm, "auto_sync_enabled", True)
+    if raw is None:
+        return True
+    return bool(raw)
+
+
 def _to_entity(orm: UserORM) -> UserEntity:
     return UserEntity(
         id=orm.id,
@@ -29,6 +37,7 @@ def _to_entity(orm: UserORM) -> UserEntity:
         feishu_email=getattr(orm, "feishu_email", None),
         feishu_mobile=getattr(orm, "feishu_mobile", None),
         feishu_profile_json=getattr(orm, "feishu_profile_json", None),
+        auto_sync_enabled=_auto_sync_enabled(orm),
     )
 
 
@@ -97,6 +106,8 @@ class UserRepository:
             orm.feishu_mobile = entity.feishu_mobile
         if entity.feishu_profile_json is not None:
             orm.feishu_profile_json = entity.feishu_profile_json
+        if entity.auto_sync_enabled is not None:
+            orm.auto_sync_enabled = entity.auto_sync_enabled
         await self._session.flush()
         await self._session.refresh(orm)
         return _to_entity(orm)

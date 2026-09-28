@@ -23,6 +23,7 @@ _SQLITE_ALTER_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("feishu_email", "VARCHAR(256)"),
         ("feishu_mobile", "VARCHAR(64)"),
         ("feishu_profile_json", "TEXT"),
+        ("auto_sync_enabled", "INTEGER NOT NULL DEFAULT 1"),
     ],
     "meeting_records": [
         ("owner_user_id", "INTEGER"),
@@ -270,6 +271,7 @@ async def init_db() -> None:
         system_config,
         user,
         voiceprint,
+        dismissed_meeting,
     )
 
     async with engine.begin() as conn:

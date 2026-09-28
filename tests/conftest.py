@@ -19,9 +19,11 @@ def _memory_db(monkeypatch: pytest.MonkeyPatch):
         agent_daily_usage,
         agent_message,
         agent_session,
+        dismissed_meeting,
         meeting_record,
         pipeline_job,
         share,
+        user,
         voiceprint,
     )
 

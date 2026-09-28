@@ -97,6 +97,25 @@ class FeishuEventService:
 
         record_ids: list[int] = []
         for user_id in user_ids:
+            async with UnitOfWork() as uow:
+                assert uow.users is not None
+                assert uow.dismissed_meetings is not None
+                user = await uow.users.get_by_id(user_id)
+                hidden = await uow.dismissed_meetings.contains(user_id, minute_token)
+            if user is not None and not user.auto_sync_enabled:
+                logger.info(
+                    "用户 %s 已关闭自动同步，跳过自动下载 token=%s",
+                    user_id,
+                    minute_token,
+                )
+                continue
+            if hidden:
+                logger.info(
+                    "用户 %s 已从列表删除该会议，跳过自动下载 token=%s",
+                    user_id,
+                    minute_token,
+                )
+                continue
             download = self._download_override or MeetingDownloadService(
                 self._storage,
                 FeishuMinutesClient(user_id=user_id),

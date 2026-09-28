@@ -729,9 +729,8 @@ function renderList() {
           normalizeSummaryStatus(item.summary_status) === "FAILED" ? "重试纪要" : "补跑纪要"
         )}</button>`
       : "";
-    const rowActions = viewBtn || catchupBtn
-      ? `<div class="meeting-row-actions">${catchupBtn}${viewBtn}</div>`
-      : "";
+    const deleteBtn = `<button type="button" class="btn btn-sm btn-delete" data-delete="${item.minute_token}"${ownerAttr}>${btnContent("delete-bin-line", "删除")}</button>`;
+    const rowActions = `<div class="meeting-row-actions">${catchupBtn}${viewBtn}${deleteBtn}</div>`;
 
     li.innerHTML = `
       <input type="checkbox" data-key="${escapeHtml(key)}" data-token="${item.minute_token}" ${state.selected.has(key) ? "checked" : ""} />
@@ -801,6 +800,45 @@ function renderList() {
       catchupOneSummary(btn.dataset.catchup, btn.dataset.owner);
     });
   });
+
+  list.querySelectorAll(".btn-delete").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dismissMeeting(btn.dataset.delete, btn.dataset.owner);
+    });
+  });
+}
+
+async function dismissMeeting(token, ownerId) {
+  const item = findItemByTokenOwner(token, ownerId);
+  const title = item ? meetingTitle(item) : token;
+  if (!window.confirm(`从列表删除「${title}」？删除后，刷新列表也不会再下载同步。`)) {
+    return;
+  }
+  let url = `/meetings/${encodeURIComponent(token)}`;
+  if (isSuperAdminView()) {
+    const owner = ownerId != null && ownerId !== "" ? ownerId : ownerUserIdFromItem(item);
+    if (owner == null || owner === "") {
+      setStatus("缺少归属用户，无法删除");
+      return;
+    }
+    url += `?owner_user_id=${encodeURIComponent(owner)}`;
+  }
+  try {
+    const res = await apiFetch(url, { method: "DELETE" });
+    if (!res.ok && res.status !== 204) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(typeof err.detail === "string" ? err.detail : "删除失败");
+    }
+    const key = item ? listItemKey(item) : String(token);
+    state.allItems = state.allItems.filter((row) => listItemKey(row) !== key);
+    state.selected.delete(key);
+    saveListCache(state.allItems);
+    applyLocalView();
+    setStatus(`已从列表删除「${title}」`);
+  } catch (e) {
+    setStatus(`删除失败：${e.message || e}`);
+  }
 }
 
 function selectedMeetingItems() {

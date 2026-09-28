@@ -21,6 +21,7 @@ class UserEntity:
     feishu_email: str | None = None
     feishu_mobile: str | None = None
     feishu_profile_json: str | None = None
+    auto_sync_enabled: bool = True
 
     def has_password(self) -> bool:
         return bool(self.password_hash)
@@ -75,6 +76,7 @@ class UserUpdateEntity:
     feishu_email: str | None = None
     feishu_mobile: str | None = None
     feishu_profile_json: str | None = None
+    auto_sync_enabled: bool | None = None
     # 显式清空 open_id 等少见；绑定时用非 None 写入
 
 

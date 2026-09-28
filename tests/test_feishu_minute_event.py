@@ -57,24 +57,37 @@ def _patch_subscriber_users(
     *,
     open_id_to_user_id: dict[str, int],
     token_user_ids: list[int],
+    auto_sync_enabled: bool = True,
+    dismissed: set[tuple[int, str]] | None = None,
 ) -> None:
+    hidden = dismissed or set()
+
     class StubUser:
         def __init__(self, user_id: int) -> None:
             self.id = user_id
+            self.auto_sync_enabled = auto_sync_enabled
 
     class StubUsers:
         async def get_by_feishu_open_id(self, open_id: str) -> StubUser | None:
             uid = open_id_to_user_id.get(open_id)
             return StubUser(uid) if uid is not None else None
 
+        async def get_by_id(self, user_id: int) -> StubUser:
+            return StubUser(user_id)
+
     class StubTokens:
         async def list_user_ids_with_tokens(self) -> list[int]:
             return list(token_user_ids)
+
+    class StubDismissed:
+        async def contains(self, owner_user_id: int, minute_token: str) -> bool:
+            return (owner_user_id, minute_token) in hidden
 
     class StubUow:
         def __init__(self) -> None:
             self.users = StubUsers()
             self.feishu_user_tokens = StubTokens()
+            self.dismissed_meetings = StubDismissed()
 
         async def __aenter__(self) -> Self:
             return self
@@ -114,6 +127,49 @@ def test_minute_generated_triggers_download_with_token(
     assert call["skip_if_completed"] is True
     assert call["ready_retries"] >= 1
     assert call["owner_user_id"] == 42
+
+
+def test_minute_generated_skips_when_auto_sync_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeDownload()
+    service = FeishuEventService(download=fake)  # pyright: ignore[reportArgumentType]
+    _patch_subscriber_users(
+        monkeypatch,
+        open_id_to_user_id={"ou_owner": 42},
+        token_user_ids=[42],
+        auto_sync_enabled=False,
+    )
+
+    result = asyncio.run(
+        service.handle_event(_payload(subscriber_open_ids=["ou_owner"]))
+    )
+
+    assert result is not None
+    assert result["record_ids"] == []
+    assert fake.calls == []
+
+
+def test_minute_generated_skips_dismissed_meeting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeDownload()
+    service = FeishuEventService(download=fake)  # pyright: ignore[reportArgumentType]
+    token = "obcnq3b9jl72l83w4f14xxxx"
+    _patch_subscriber_users(
+        monkeypatch,
+        open_id_to_user_id={"ou_owner": 42},
+        token_user_ids=[42],
+        dismissed={(42, token)},
+    )
+
+    result = asyncio.run(
+        service.handle_event(_payload(subscriber_open_ids=["ou_owner"], minute_token=token))
+    )
+
+    assert result is not None
+    assert result["record_ids"] == []
+    assert fake.calls == []
 
 
 def test_minute_generated_skips_users_not_in_subscribers(

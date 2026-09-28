@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db_base import Base
@@ -27,5 +27,7 @@ class UserORM(Base):
     feishu_email: Mapped[str | None] = mapped_column(String(256), nullable=True)
     feishu_mobile: Mapped[str | None] = mapped_column(String(64), nullable=True)
     feishu_profile_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 关闭后：打开列表不自动拉云端，飞书新妙记也不自动下载
+    auto_sync_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[int] = mapped_column(BigInteger)
     updated_at: Mapped[int] = mapped_column(BigInteger)

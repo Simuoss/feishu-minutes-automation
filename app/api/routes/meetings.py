@@ -261,6 +261,20 @@ async def get_download_progress_batch(
     return DownloadProgressBatchResponse(items=items)
 
 
+@router.delete("/{minute_token}", status_code=204)
+async def dismiss_meeting(
+    minute_token: str,
+    request: Request,
+    owner_user_id: int | None = None,
+) -> None:
+    """从当前用户列表移除。之后刷新云端也不会再出现；不删 R2，也不删本地文件。"""
+    owner = resolve_write_owner(request, owner_user_id=owner_user_id)
+    try:
+        await _list_service.dismiss_meeting(minute_token, owner_user_id=owner)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("/local/{minute_token}", response_model=LocalMeetingDetailResponse)
 async def get_local_meeting(
     minute_token: str,

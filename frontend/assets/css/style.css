@@ -873,8 +873,13 @@ body {
 }
 
 .btn-view,
-.btn-catchup {
+.btn-catchup,
+.btn-delete {
   flex-shrink: 0;
+}
+
+.btn-delete {
+  color: #9b3b3b;
 }
 
 .meeting-title.clickable {

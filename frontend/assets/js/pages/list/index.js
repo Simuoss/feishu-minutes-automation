@@ -150,7 +150,22 @@ async function bootListPage() {
   if (typeof maybePromptDisplayName === "function") {
     maybePromptDisplayName();
   }
-  if (authError) {
+  let autoSync = true;
+  if (!isSuperAdminView()) {
+    try {
+      const me = await apiFetch("/auth/me");
+      if (me.ok) {
+        const profile = await me.json();
+        autoSync = profile.auto_sync_enabled !== false;
+      }
+    } catch {
+      autoSync = true;
+    }
+  }
+  if (!autoSync) {
+    if (!state.allItems.length) applyLocalView({ resetPage: true });
+    setStatus("已关闭自动同步。点「刷新」拉取列表，点「同步选中」才会下载。");
+  } else if (authError) {
     showAuthFailure(authError);
     await refreshFromCloud();
     showAuthFailure(authError);

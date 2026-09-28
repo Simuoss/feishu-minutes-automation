@@ -105,10 +105,14 @@ class MeetingListService:
             record_map = await uow.meeting_records.map_latest_by_minute_tokens(
                 tokens, owner_user_id=owner_user_id
             )
+            dismissed: set[str] = set()
+            if owner_user_id is not None:
+                assert uow.dismissed_meetings is not None
+                dismissed = await uow.dismissed_meetings.tokens_for_owner(owner_user_id)
 
         items = []
         for item in search_result.items:
-            if not item.token:
+            if not item.token or item.token in dismissed:
                 continue
             if min_duration_ms is not None and (
                 item.duration_ms is None or item.duration_ms < min_duration_ms
@@ -221,6 +225,8 @@ class MeetingListService:
             records = await uow.meeting_records.list_latest_by_scope(
                 owner_user_id=owner_user_id, limit=limit
             )
+            assert uow.dismissed_meetings is not None
+            hidden = await uow.dismissed_meetings.pairs()
             owner_ids = {
                 r.owner_user_id for r in records if r.owner_user_id is not None
             }
@@ -234,6 +240,8 @@ class MeetingListService:
         for record in records:
             token = (record.minute_token or "").strip()
             if not token:
+                continue
+            if record.owner_user_id is not None and (record.owner_user_id, token) in hidden:
                 continue
             create_time = None
             if record.create_time and str(record.create_time).strip():
@@ -365,3 +373,13 @@ class MeetingListService:
             )
             await uow.commit()
         return (updated.title if updated else None) or cleaned
+
+    async def dismiss_meeting(self, minute_token: str, *, owner_user_id: int) -> None:
+        """从该用户的列表里拿掉。云端刷新不再带回；本地记录和 R2 都留着。"""
+        token = (minute_token or "").strip()
+        if not token:
+            raise ValueError("会议不存在")
+        async with UnitOfWork() as uow:
+            assert uow.dismissed_meetings is not None
+            await uow.dismissed_meetings.dismiss(owner_user_id, token)
+            await uow.commit()

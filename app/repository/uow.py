@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import async_session_factory
 from app.repository.access_key_repository import AccessKeyRepository
+from app.repository.dismissed_meeting_repository import DismissedMeetingRepository
 from app.repository.agent_message_repository import AgentMessageRepository
 from app.repository.agent_session_repository import AgentSessionRepository
 from app.repository.agent_usage_repository import AgentUsageRepository
@@ -45,6 +46,7 @@ class UnitOfWork:
         self.agent_sessions: AgentSessionRepository | None = None
         self.agent_messages: AgentMessageRepository | None = None
         self.agent_usage: AgentUsageRepository | None = None
+        self.dismissed_meetings: DismissedMeetingRepository | None = None
 
     async def __aenter__(self) -> Self:
         self._session = async_session_factory()
@@ -66,6 +68,7 @@ class UnitOfWork:
         self.agent_sessions = AgentSessionRepository(self._session)
         self.agent_messages = AgentMessageRepository(self._session)
         self.agent_usage = AgentUsageRepository(self._session)
+        self.dismissed_meetings = DismissedMeetingRepository(self._session)
         return self
 
     async def __aexit__(

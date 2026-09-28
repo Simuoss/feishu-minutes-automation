@@ -386,6 +386,11 @@ function ensureAccountModals() {
           <span>原密码</span>
           <input id="account-old-password-input" type="password" autocomplete="current-password" />
         </label>
+        <label class="modal-check">
+          <input id="account-auto-sync" type="checkbox" />
+          <span>启用自动同步</span>
+        </label>
+        <p class="modal-hint">打开时，进入会议列表会向飞书拉一遍，新妙记也会自动下载。关掉之后这两件事都停，需要自己点「刷新」拉列表，再点「同步选中」下载。</p>
         <p id="account-settings-error" class="login-error hidden"></p>
         <div class="modal-actions">
           <button id="account-settings-save" class="btn btn-primary" type="button">保存</button>
@@ -477,6 +482,8 @@ function bindAccount(root) {
       if (pwd) pwd.value = "";
       if (oldInput) oldInput.value = "";
       oldField?.classList.toggle("hidden", !me.has_password);
+      const autoSync = document.getElementById("account-auto-sync");
+      if (autoSync) autoSync.checked = me.auto_sync_enabled !== false;
       accModal?.classList.remove("hidden");
       accModal.dataset.hasPassword = me.has_password ? "1" : "0";
     } catch (e) {
@@ -523,6 +530,15 @@ function bindAccount(root) {
         if (!res.ok) {
           throw new Error(typeof data.detail === "string" ? data.detail : "设置密码失败");
         }
+      }
+      const autoSync = document.getElementById("account-auto-sync");
+      res = await apiFetch("/auth/me/preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ auto_sync_enabled: Boolean(autoSync?.checked) }),
+      });
+      data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "保存自动同步失败");
       }
       sessionStorage.removeItem("setup_display_name");
       accModal?.classList.add("hidden");

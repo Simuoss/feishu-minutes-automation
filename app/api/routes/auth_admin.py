@@ -99,10 +99,15 @@ class MeResponse(BaseModel):
     feishu_name: str | None = None
     feishu_avatar_url: str | None = None
     needs_display_name_setup: bool = False
+    auto_sync_enabled: bool = True
 
 
 class MeUpdateRequest(BaseModel):
     display_name: str
+
+
+class PreferencesUpdateRequest(BaseModel):
+    auto_sync_enabled: bool
 
 
 class SetPasswordRequest(BaseModel):
@@ -287,6 +292,38 @@ async def get_me(request: Request) -> MeResponse:
         feishu_name=user.feishu_name,
         feishu_avatar_url=user.feishu_avatar_url,
         needs_display_name_setup=user.display_name_set_at is None,
+        auto_sync_enabled=user.auto_sync_enabled,
+    )
+
+
+@router.patch("/me/preferences", response_model=MeResponse)
+async def patch_preferences(
+    body: PreferencesUpdateRequest, request: Request
+) -> MeResponse:
+    user_id = require_user_id(request)
+    now = utc_now_ms()
+    async with UnitOfWork() as uow:
+        assert uow.users is not None
+        updated = await uow.users.update(
+            UserUpdateEntity(
+                id=user_id,
+                auto_sync_enabled=body.auto_sync_enabled,
+                updated_at=now,
+            )
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="用户不存在")
+        await uow.commit()
+    return MeResponse(
+        user_id=user_id,
+        username=updated.username,
+        display_name=updated.public_display_name(),
+        has_password=updated.has_password(),
+        feishu_bound=bool(updated.feishu_open_id),
+        feishu_name=updated.feishu_name,
+        feishu_avatar_url=updated.feishu_avatar_url,
+        needs_display_name_setup=updated.display_name_set_at is None,
+        auto_sync_enabled=updated.auto_sync_enabled,
     )
 
 
@@ -319,6 +356,7 @@ async def patch_me(body: MeUpdateRequest, request: Request) -> MeResponse:
         feishu_name=updated.feishu_name,
         feishu_avatar_url=updated.feishu_avatar_url,
         needs_display_name_setup=False,
+        auto_sync_enabled=updated.auto_sync_enabled,
     )
 
 
@@ -355,6 +393,7 @@ async def set_password(body: SetPasswordRequest, request: Request) -> MeResponse
         feishu_name=updated.feishu_name,
         feishu_avatar_url=updated.feishu_avatar_url,
         needs_display_name_setup=updated.display_name_set_at is None,
+        auto_sync_enabled=updated.auto_sync_enabled,
     )
 
 
