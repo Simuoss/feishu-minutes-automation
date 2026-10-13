@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     llm_ask_api_key: str = ""
     llm_ask_model: str = ""
 
-    # 自建转写：文件异步接口在 /v1 下，与 step_plan 通道不是同一个前缀
+    # 自建转写走文件异步接口。Step Plan 只有 SSE 转写，没有这条带说话人分离的地址
     step_asr_base_url: str = "https://api.stepfun.com"
     # 留空则复用 llm_api_key（同一个平台的密钥）
     step_asr_api_key: str = ""
