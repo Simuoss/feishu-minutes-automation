@@ -77,7 +77,7 @@ class SummaryResult:
 
 
 class SummaryGenerationService:
-    """基于转写生成 Markdown 纪要，按场景选用讲课或会议模板。"""
+    """基于转写生成 Markdown 纪要，按场景选用讲课、会议或面试模板。"""
 
     def __init__(
         self,
@@ -815,11 +815,11 @@ class SummaryGenerationService:
                     reason=str(prev_meta.get("scene_reason") or "").strip(),
                 )
 
-        broker.update(percent=6, stage="判断这场录音是讲课还是会议")
+        broker.update(percent=6, stage="判断这场录音的场景（讲课 / 会议 / 面试）")
         decision = await self._scene_detector.detect(
             transcript,
             on_attempt=lambda attempt, total: broker.mark_attempt(
-                attempt, total, label="判断这场录音是讲课还是会议"
+                attempt, total, label="判断这场录音的场景（讲课 / 会议 / 面试）"
             ),
         )
         broker.update(

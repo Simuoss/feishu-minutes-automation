@@ -1,6 +1,6 @@
 """纪要场景，以及按场景装配提示词。
 
-讲课与会议两套纪要的结构完全不同，但配图相关的规则大部分是共用的。
+讲课、会议、面试三套纪要的结构完全不同，但配图相关的规则大部分是共用的。
 共用部分放在中立的基础提示词里，场景差异单独成文件，装配时注入 SCENE_SECTION，
 避免同一段规则在两个场景里各写一遍、改了一处忘了另一处。
 """
@@ -8,13 +8,14 @@
 from pathlib import Path
 from typing import Literal, cast
 
-Scene = Literal["LECTURE", "MEETING"]
+Scene = Literal["LECTURE", "MEETING", "INTERVIEW"]
 
 LECTURE: Scene = "LECTURE"
 MEETING: Scene = "MEETING"
-VALID_SCENES: tuple[Scene, ...] = (LECTURE, MEETING)
+INTERVIEW: Scene = "INTERVIEW"
+VALID_SCENES: tuple[Scene, ...] = (LECTURE, MEETING, INTERVIEW)
 
-SCENE_LABELS: dict[Scene, str] = {LECTURE: "讲课", MEETING: "会议"}
+SCENE_LABELS: dict[Scene, str] = {LECTURE: "讲课", MEETING: "会议", INTERVIEW: "面试"}
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 SCENE_SECTION_MARKER = "{{SCENE_SECTION}}"
@@ -22,6 +23,7 @@ SCENE_SECTION_MARKER = "{{SCENE_SECTION}}"
 SUMMARY_PROMPTS: dict[Scene, str] = {
     LECTURE: "lecture_summary.md",
     MEETING: "meeting_summary.md",
+    INTERVIEW: "interview_summary.md",
 }
 
 
@@ -55,7 +57,8 @@ def load_scene_prompt(base_name: str, scene: Scene) -> str:
     """把场景差异段注入中立的基础提示词。
 
     base_name 形如 `screenshot_plan`，对应 `screenshot_plan.md` 与
-    `screenshot_plan.lecture.md` / `screenshot_plan.meeting.md`。
+    `screenshot_plan.lecture.md` / `screenshot_plan.meeting.md` /
+    `screenshot_plan.interview.md`。
     """
     base = load_prompt(f"{base_name}.md")
     if SCENE_SECTION_MARKER not in base:

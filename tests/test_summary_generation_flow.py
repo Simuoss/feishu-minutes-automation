@@ -174,6 +174,30 @@ def test_detected_scene_selects_prompt_and_lands_in_meta(tmp_path: Path):
     assert "三人" in meta["scene_reason"]
 
 
+def test_interview_scene_selects_interview_prompt(tmp_path: Path):
+    summary_broker.clear(TOKEN, owner_user_id=OWNER)
+    storage = _make_storage(tmp_path)
+    llm = FakeLlm(
+        MODEL_OUTPUT,
+        scene=json.dumps(
+            {"scene": "INTERVIEW", "reason": "一方连续提问，另一方逐题作答"},
+            ensure_ascii=False,
+        ),
+    )
+
+    result = asyncio.run(
+        SummaryGenerationService(storage=storage, llm=llm).generate(
+            TOKEN, owner_user_id=OWNER
+        )
+    )
+
+    assert result.status == SummaryStatus.COMPLETED.value
+    assert "面试复盘" in llm.write_prompts[0]
+    assert "课后复习" not in llm.write_prompts[0]
+    meta = storage.read_summary(TOKEN, owner_user_id=OWNER)["meta"]
+    assert meta["scene"] == "INTERVIEW"
+
+
 def test_write_mode_reuses_previous_scene(tmp_path: Path):
     """重跑成文不该再花一次调用去判定同一份转写。"""
     summary_broker.clear(TOKEN, owner_user_id=OWNER)

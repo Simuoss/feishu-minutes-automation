@@ -189,5 +189,53 @@ def test_addendum_scene_sections_are_injected():
     assert "不要为「行动项」配图" in meeting
 
 
+def test_detect_reads_interview_scene():
+    decision = _detect(
+        json.dumps(
+            {"scene": "interview", "reason": "一方连续提问，另一方长篇作答"},
+            ensure_ascii=False,
+        )
+    )
+
+    assert decision.scene == "INTERVIEW"
+    assert decision.label == "面试"
+
+
+def test_detect_prompt_lists_interview_as_closed_value():
+    llm = StubLlm(json.dumps({"scene": "INTERVIEW", "reason": "面试"}))
+
+    asyncio.run(SceneDetector(llm).detect(TRANSCRIPT))
+
+    assert "INTERVIEW" in llm.system_prompts[0]
+
+
+def test_normalize_scene_accepts_interview():
+    assert normalize_scene("interview") == "INTERVIEW"
+
+
+def test_interview_summary_prompt_has_qa_summary_and_review():
+    interview = load_summary_prompt("INTERVIEW")
+
+    assert "面试问答" in interview
+    assert "关键信息摘要" in interview
+    assert "面试复盘" in interview
+    assert "可优化的地方" in interview
+    assert "未答出的问题" in interview
+    # 与另两套模板互不串味
+    assert "本次未形成决议" not in interview
+    assert "课后复习" not in interview
+
+
+def test_interview_scene_sections_are_injected():
+    plan = load_scene_prompt("screenshot_plan", "INTERVIEW")
+    addendum = load_scene_prompt("illustrated_addendum", "INTERVIEW")
+
+    assert "{{SCENE_SECTION}}" not in plan
+    assert "{{SCENE_SECTION}}" not in addendum
+    assert "screen_shared" in plan
+    assert "现场编写的代码与运行结果" in plan
+    assert "面试问答" in addendum
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

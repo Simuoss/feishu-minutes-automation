@@ -58,7 +58,11 @@ function switchDetailTab(tab) {
   $("#transcript-pane").classList.toggle("hidden", tab !== "transcript");
 }
 
-const SCENE_LABELS = { LECTURE: "讲课纪要", MEETING: "会议纪要" };
+const SCENE_LABELS = {
+  LECTURE: "讲课纪要",
+  MEETING: "会议纪要",
+  INTERVIEW: "面试记录",
+};
 
 function summaryMetaText(meta) {
   if (!meta) return "";
@@ -104,7 +108,7 @@ const STAGE_DEFS = {
   scene: {
     id: "scene",
     title: "判定场景",
-    desc: "看开头与发言分布，判断这场是讲课还是会议",
+    desc: "看开头与发言分布，判断这场是讲课、会议还是面试",
   },
   figures: {
     id: "figures",
@@ -408,20 +412,21 @@ async function loadRedactionAudit(token) {
 }
 
 function renderSummary(markdown, meta, { loadSide = true } = {}) {
+  const hasBody = Boolean(markdown);
   detailState.summaryMarkdown = markdown || "";
   const content = $("#summary-content");
-  const hasSummary = Boolean(markdown);
+  if (!content) return;
 
-  content.innerHTML = hasSummary ? renderMarkdown(markdown) : "";
-  $("#summary-empty").classList.toggle("hidden", hasSummary);
-  $("#copy-summary-btn").classList.toggle("hidden", !hasSummary);
-  $("#summary-meta").textContent = hasSummary ? summaryMetaText(meta) : "";
+  content.innerHTML = hasBody ? renderMarkdown(markdown) : "";
+  $("#summary-empty").classList.toggle("hidden", hasBody);
+  $("#copy-summary-btn").classList.toggle("hidden", !hasBody);
+  $("#summary-meta").textContent = hasBody ? summaryMetaText(meta) : "";
   setBtnContent(
     $("#generate-summary-btn"),
-    hasSummary ? "refresh-line" : "magic-line",
-    hasSummary ? "重新生成" : "生成纪要"
+    hasBody ? "refresh-line" : "magic-line",
+    hasBody ? "重新生成" : "生成纪要"
   );
-  if (hasSummary) bindTimeAnchors();
+  if (hasBody) bindTimeAnchors();
   // 首屏由 openDetail 并行拉侧栏；生成完成 / 手动刷新仍走这里
   if (loadSide && detailState.token) {
     loadMetrics(detailState.token);

@@ -28,6 +28,7 @@ bindMultiSelect("status-filter", {
   options: STATUS_FILTER_OPTIONS,
   onChange: () => applyLocalView({ resetPage: true }),
 });
+$("#source-filter")?.addEventListener("change", () => applyLocalView({ resetPage: true }));
 bindFilterTagClicks($("#owner-filter-tags"), () => applyLocalView({ resetPage: true }));
 $("#import-btn")?.addEventListener("click", openImportDialog);
 $("#import-confirm")?.addEventListener("click", confirmImport);

@@ -20,6 +20,12 @@ async function openDetail(minuteToken) {
   showSummaryProgress(false);
   renderSummary("", null, { loadSide: false });
 
+  // 这些值必须在 await 之前就有初值。const 解构要等右边求完才离开暂时性死区，
+  // 而求值过程里会渲染纪要；两边若都叫 hasSummary，就会报初始化前访问。
+  let mediaElement = null;
+  let summaryReady = false;
+  let transcriptText = null;
+
   try {
     // 唯一硬门闩：本地元数据（title / media / has_transcript）
     const res = await apiFetch(withOwnerQuery(`/meetings/local/${minuteToken}`));
@@ -64,12 +70,15 @@ async function openDetail(minuteToken) {
       hasTranscript ? loadTranscriptSource(minuteToken) : Promise.resolve(),
     ]);
 
-    const [mediaElement, hasSummary, transcriptText] = await Promise.all([
+    const loaded = await Promise.all([
       mediaP,
       summaryP,
       transcriptP,
       sideP,
     ]);
+    mediaElement = loaded[0] || null;
+    summaryReady = Boolean(loaded[1]);
+    transcriptText = loaded[2];
 
     if (hasTranscript && transcriptText !== null) {
       applyTranscript(transcriptText, mediaElement);
@@ -79,19 +88,19 @@ async function openDetail(minuteToken) {
       .querySelector('.tab-btn[data-tab="transcript"]')
       .classList.toggle("hidden", !hasTranscript);
 
-    const hasContent = hasMediaFiles || hasTranscript || hasSummary;
+    const hasContent = hasMediaFiles || hasTranscript || summaryReady;
     if (hasContent) {
       $("#detail-tabs").classList.remove("hidden");
       const deepLinked =
         typeof applyAgentDeepLink === "function" &&
-        applyAgentDeepLink(switchDetailTab, { hasTranscript, hasSummary });
+        applyAgentDeepLink(switchDetailTab, { hasTranscript, hasSummary: summaryReady });
       if (!deepLinked) {
-        switchDetailTab(hasSummary || !hasTranscript ? "summary" : "transcript");
+        switchDetailTab(summaryReady || !hasTranscript ? "summary" : "transcript");
       }
     }
 
     // 已有完成纪要时不挂空 SSE；仅生成中才跟随
-    if (!hasSummary) {
+    if (!summaryReady) {
       await maybeFollowSummaryStream(minuteToken);
     }
 

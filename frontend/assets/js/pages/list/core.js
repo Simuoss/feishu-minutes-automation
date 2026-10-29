@@ -213,6 +213,18 @@ function missingSummaryLocals() {
   return state.allItems.filter((item) => needsSummaryCatchup(item));
 }
 
+/** 本地导入的 token 以 imp 开头，其余按飞书妙记。 */
+function isLocalSource(item) {
+  return String(item?.minute_token || "").startsWith("imp");
+}
+
+function sourceBadge(item) {
+  if (isLocalSource(item)) {
+    return `<span class="badge badge-source badge-source-local" title="本地来源">本地</span>`;
+  }
+  return `<span class="badge badge-source badge-source-feishu" title="飞书来源">飞书</span>`;
+}
+
 function localBadge(item) {
   if (item.is_local || item.local_status === "COMPLETED") {
     return `<span class="badge badge-local">已同步</span>`;
@@ -615,8 +627,11 @@ function filterAndSortAllItems() {
   const statusFilters = selectedStatusFilters();
   const speakerFilters = selectedSpeakerFilters();
   const ownerFilters = selectedOwnerFilters();
+  const sourceFilter = $("#source-filter")?.value || "";
 
   let rows = state.allItems.filter((item) => {
+    if (sourceFilter === "local" && !isLocalSource(item)) return false;
+    if (sourceFilter === "feishu" && isLocalSource(item)) return false;
     if (keyword) {
       const hay = [
         item.title,
@@ -736,7 +751,10 @@ function renderList() {
       <input type="checkbox" data-key="${escapeHtml(key)}" data-token="${item.minute_token}" ${state.selected.has(key) ? "checked" : ""} />
       <div class="meeting-body">
         <div class="meeting-title-row">
-          <p class="${titleClass}${canOpen ? " is-renamable" : ""}" data-token="${item.minute_token}" data-open="${canOpen}"${ownerAttr}><span class="meeting-title-text" ${canOpen ? 'title="双击改名，单击打开"' : ""}>${escapeHtml(title)}</span>${localBadge(item)}${summaryBadge(item)}</p>
+          <div class="meeting-title-main">
+            ${sourceBadge(item)}
+            <p class="${titleClass}${canOpen ? " is-renamable" : ""}" data-token="${item.minute_token}" data-open="${canOpen}"${ownerAttr}><span class="meeting-title-text" ${canOpen ? 'title="双击改名，单击打开"' : ""}>${escapeHtml(title)}</span>${localBadge(item)}${summaryBadge(item)}</p>
+          </div>
           ${rowActions}
         </div>
         <p class="meeting-meta">${escapeHtml(meta)}</p>
