@@ -2937,3 +2937,228 @@ body {
     min-height: 60vh;
   }
 }
+
+/* ===== 视频字幕与小窗（frontend/assets/js/lib/video-subtitles.js） =====
+ * 全部自成一体、不依赖 .media-section：系统小窗里容器会被搬出页面，页内规则就不生效了。 */
+.vs-slot {
+  position: relative;
+}
+
+.vs-slot.is-pip-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #111;
+  color: #9a9a9a;
+  font-size: 0.8125rem;
+}
+
+.vs-slot.is-pip-host::after {
+  content: "视频正在系统小窗中播放，关闭小窗即可回到这里";
+}
+
+.vs-stage {
+  --vs-bottom: 56px;
+  position: relative;
+  background: #000;
+  container-type: inline-size;
+}
+
+.vs-stage > video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  background: #000;
+}
+
+.vs-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--vs-bottom);
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding: 0 5%;
+  pointer-events: none;
+  font-size: calc(16px * var(--vs-scale, 1));
+}
+
+@supports (width: 1cqw) {
+  .vs-layer {
+    font-size: calc(clamp(13px, 2.4cqw, 44px) * var(--vs-scale, 1));
+  }
+}
+
+.vs-layer.is-off {
+  display: none;
+}
+
+.vs-cue {
+  max-width: 100%;
+  text-align: center;
+}
+
+.vs-speaker {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 0.15em;
+  padding: 0 0.5em;
+  font-size: 0.68em;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 3px;
+}
+
+.vs-text {
+  display: inline-block;
+  padding: 0.18em 0.6em;
+  line-height: 1.5;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.68);
+  border-radius: 4px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vs-tools {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 4;
+  display: flex;
+  gap: 0.25rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.vs-stage.is-ui .vs-tools,
+.vs-stage.is-paused .vs-tools,
+.vs-tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.vs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.45rem;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vs-btn i {
+  font-size: 1.1rem;
+}
+
+.vs-btn:hover {
+  background: rgba(0, 0, 0, 0.88);
+}
+
+.vs-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.vs-btn[data-toggle="1"][aria-pressed="false"] {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.vs-stage:not(.has-cues) .vs-cue-only {
+  display: none;
+}
+
+/* 页内小窗：浮在右下角，原位由 .vs-slot 的 min-height 撑住 */
+.vs-grip {
+  display: none;
+}
+
+.vs-stage.is-mini {
+  --vs-bottom: 40px;
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1500;
+  width: min(380px, calc(100vw - 32px));
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  outline: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.vs-stage.is-mini:not(.is-fs) .vs-opt {
+  display: none;
+}
+
+.vs-stage.is-mini:not(.is-fs) .vs-grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+  padding-left: 0.5rem;
+  color: #fff;
+  background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
+  cursor: move;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.vs-stage.is-mini:not(.is-fs).is-ui .vs-grip,
+.vs-stage.is-mini:not(.is-fs).is-paused .vs-grip {
+  opacity: 1;
+}
+
+/* 全屏（原生 Fullscreen 与网页全屏共用） */
+.vs-stage.is-fs,
+.vs-stage.is-page-fs {
+  --vs-bottom: 72px;
+}
+
+.vs-stage.is-page-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  width: 100%;
+  height: 100%;
+}
+
+.vs-stage.is-fs > video,
+.vs-stage.is-page-fs > video,
+.vs-stage.is-pip > video {
+  height: 100%;
+  object-fit: contain;
+}
+
+body.vs-lock {
+  overflow: hidden;
+}
+
+/* 系统小窗：容器被搬进画中画窗口，铺满整个窗口 */
+.vs-stage.is-pip {
+  --vs-bottom: 44px;
+  width: 100vw;
+  height: 100vh;
+}
+
+@media (max-width: 480px) {
+  .vs-btn {
+    min-width: 2.25rem;
+    height: 2.25rem;
+  }
+}

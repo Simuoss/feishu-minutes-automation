@@ -363,6 +363,7 @@ function setupDetailSync(mediaElement, transcriptText) {
   shareState.fullTranscriptText = transcriptText;
   shareState.segments = parsed.segments;
   shareState.mediaElement = mediaElement;
+  window.VideoSubtitles?.setSegments(parsed.segments);
   renderTranscript(parsed);
   $("#sync-toolbar").classList.remove("hidden");
 }
@@ -488,6 +489,7 @@ async function openDetail({ allowKeyRetry = true } = {}) {
   let hasContent = false;
   let mediaElement = null;
   const mediaEl = $("#media-players");
+  window.VideoSubtitles?.detach();
   mediaEl.innerHTML = "";
   (data.media_files || []).forEach((mf) => {
     hasContent = true;
@@ -517,6 +519,9 @@ async function openDetail({ allowKeyRetry = true } = {}) {
   else {
     $("#media-section")?.classList.add("hidden");
     mediaEl.innerHTML = "";
+  }
+  if (mediaElement && mediaElement.tagName === "VIDEO") {
+    window.VideoSubtitles?.attach(mediaElement);
   }
 
   const hasTranscript = Boolean(data.has_transcript);

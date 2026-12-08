@@ -145,6 +145,8 @@ function setupDetailSync(mediaElement, transcriptText) {
   detailState.fullTranscriptText = transcriptText;
   detailState.segments = parsed.segments;
   detailState.mediaElement = mediaElement;
+  // 视频上的字幕和下面滚动的转写吃同一份分段
+  window.VideoSubtitles?.setSegments(parsed.segments);
 
   renderTranscript(parsed);
   updateScrollModeButton();
@@ -175,6 +177,7 @@ function teardownDetailSync() {
   }
   detailState.fullTranscriptText = "";
   detailState.segments = [];
+  window.VideoSubtitles?.setSegments([]);
   detailState.mediaElement = null;
   detailState.mediaHandlers = null;
   detailState.activeSegmentIndex = -1;
@@ -216,6 +219,7 @@ function mountDetailMedia(data) {
   let mediaElement = null;
   let hasMedia = false;
   const mediaEl = $("#media-players");
+  window.VideoSubtitles?.detach();
   mediaEl.innerHTML = "";
   (data.media_files || []).forEach((mf) => {
     hasMedia = true;
@@ -259,6 +263,10 @@ function mountDetailMedia(data) {
     }
   });
   if (hasMedia) $("#media-section").classList.remove("hidden");
+  // 只给和转写同步的那个主视频挂字幕；音频没有画面可叠
+  if (mediaElement && mediaElement.tagName === "VIDEO") {
+    window.VideoSubtitles?.attach(mediaElement);
+  }
   return mediaElement;
 }
 

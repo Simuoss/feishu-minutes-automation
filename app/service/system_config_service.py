@@ -31,7 +31,7 @@ def default_catalog() -> list[SystemConfigCreateEntity]:
     return [
         SystemConfigCreateEntity(
             key="LLM_MAX_TOKENS",
-            description="大模型单次 max_tokens（0 表示不截断）",
+            description="大模型单次 max_tokens（0 表示不设上限：OpenCode 不传该字段，其他供应商用平台上限）",
             value=str(settings.llm_max_tokens),
             remark="按平台上限发送时保持 0",
         ),

@@ -7,6 +7,7 @@ async function openDetail(minuteToken) {
   $("#detail-title").innerHTML = thinkingHtml();
   $("#detail-meta").textContent = "";
   $("#media-section").classList.add("hidden");
+  window.VideoSubtitles?.detach();
   $("#media-players").innerHTML = "";
   $("#transcript-section").classList.add("hidden");
   $("#transcript-source-bar")?.classList.add("hidden");

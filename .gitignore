@@ -47,6 +47,9 @@ scripts/_clear_*
 scripts/_import_*
 scripts/_summary_*.md
 
+# frpc HTTPS 证书，整目录不进仓库
+certs/
+
 # Tunnel / 凭证类（示例用 *.example.*）
 cloudflared.yml
 cloudflared.yaml

@@ -38,6 +38,7 @@ from app.data_model.entity.agent_chat import (
     AgentSessionCreateEntity,
     AgentSessionEntity,
 )
+from app.integrations.llm.messages_client import provider_headers
 from app.repository.uow import UnitOfWork
 from app.service.agent import quota_service
 from app.service.agent.quota_service import Subject
@@ -253,6 +254,21 @@ def _build_options(
 ) -> ClaudeAgentOptions:
     SESSION_WORKDIR.mkdir(parents=True, exist_ok=True)
     endpoint = settings.agent_llm
+    cli_env = {
+        "ANTHROPIC_BASE_URL": endpoint.base_url,
+        "ANTHROPIC_AUTH_TOKEN": endpoint.api_key,
+        "ANTHROPIC_API_KEY": endpoint.api_key,
+        "ANTHROPIC_MODEL": endpoint.model,
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "128000",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    }
+    # OpenCode 网关要求带会话头；整段对话共用同一个会话号（同一会话的请求会落到同一处）
+    extra_headers = provider_headers(endpoint.base_url)
+    if extra_headers:
+        extra_headers["x-opencode-session"] = session.sdk_session_id
+        cli_env["ANTHROPIC_CUSTOM_HEADERS"] = "\n".join(
+            f"{name}: {value}" for name, value in extra_headers.items()
+        )
     server = create_sdk_mcp_server(
         name=MCP_SERVER_NAME, version="1.0.0", tools=toolbox.sdk_tools()
     )
@@ -272,14 +288,7 @@ def _build_options(
         system_prompt=SYSTEM_PROMPT_TEMPLATE.format(
             file_count=len(vfs), tree=vfs.tree_listing()
         ),
-        env={
-            "ANTHROPIC_BASE_URL": endpoint.base_url,
-            "ANTHROPIC_AUTH_TOKEN": endpoint.api_key,
-            "ANTHROPIC_API_KEY": endpoint.api_key,
-            "ANTHROPIC_MODEL": endpoint.model,
-            "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "128000",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-        },
+        env=cli_env,
         stderr=lambda line: logger.debug("[agent-cli] %s", line),
     )
     # 首轮用我们生成的 id 建会话，之后每轮 resume 同一个 id 续上下文

@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -21,6 +22,25 @@ STOP_REASON_TRUNCATED = "max_tokens"
 
 # Anthropic Messages 必传 max_tokens；Step Plan 文档给出的上限是 250K
 PLATFORM_MAX_OUTPUT_TOKENS = 250_000
+
+# OpenCode（Go / Zen）的网关要求每次请求带 x-opencode-session，缺了直接 400 MissingSessionID；
+# 官方也要求客户端用自己的 User-Agent，而不是 HTTP 库的默认名
+OPENCODE_HOST_MARKER = "opencode.ai"
+OPENCODE_USER_AGENT = "feishu-minutes-automation/1.0"
+
+
+def is_opencode(base_url: str) -> bool:
+    return OPENCODE_HOST_MARKER in base_url.lower()
+
+
+def provider_headers(base_url: str) -> dict[str, str]:
+    """各家网关各自要求的额外请求头；不认识的地址一个都不加，免得带给无关的供应商。"""
+    if is_opencode(base_url):
+        return {
+            "x-opencode-session": uuid.uuid4().hex,
+            "user-agent": OPENCODE_USER_AGENT,
+        }
+    return {}
 
 
 class LlmRequestError(RuntimeError):
@@ -190,11 +210,13 @@ class AnthropicMessagesClient:
         attempts_limit = max_attempts or runtime_config.get_int("LLM_MAX_ATTEMPTS", 5)
         payload: dict[str, Any] = {
             "model": self._model,
-            "max_tokens": self._resolve_max_tokens(max_tokens),
             "system": system_prompt,
             "messages": messages,
             "stream": True,
         }
+        limit = self._output_limit(max_tokens)
+        if limit is not None:
+            payload["max_tokens"] = limit
         # Step Plan：output_config.effort = low|medium|high；勿传 Anthropic thinking 字段
         effort_norm = (effort or "").strip().lower()
         if effort_norm in {"low", "medium", "high"}:
@@ -204,6 +226,8 @@ class AnthropicMessagesClient:
             "x-api-key": self._api_key,
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
+            # 同一次调用的几次重试共用一个会话号，网关据此把它们路由到同一处
+            **provider_headers(self._base_url),
         }
 
         started = time.perf_counter()
@@ -299,6 +323,18 @@ class AnthropicMessagesClient:
             status_code=last_status,
             attempts=attempts_limit,
         )
+
+    def _output_limit(self, max_tokens: int | None) -> int | None:
+        """
+        返回要写进请求的 max_tokens；None 表示整个字段都不传（真正不设上限）。
+        OpenCode 不传也能正常出结果，所以对它不限制，连各环节写死的小上限也一并忽略；
+        只有后台把 LLM_MAX_TOKENS 显式设成正数时才照办。
+        其他供应商沿用 Anthropic 协议的硬要求：必须有值，没配就用平台上限。
+        """
+        if is_opencode(self._base_url):
+            configured = runtime_config.get_int("LLM_MAX_TOKENS", 0)
+            return configured if configured > 0 else None
+        return self._resolve_max_tokens(max_tokens)
 
     @staticmethod
     def _resolve_max_tokens(max_tokens: int | None) -> int:
